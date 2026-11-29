@@ -101,4 +101,9 @@ from `dotnet run --project tools/Screenshots -- docs/screenshots`.
 | `src/MicroVMStudio.Core` | Orchestration shared by the UI: images, VMs, disks, routing |
 | `images/` | The image pipeline: kernel download and Dockerfile-based rootfs recipes |
 
-[PLAN.md](PLAN.md) has the full design.
+[PLAN.md](PLAN.md) has the full design. Website: https://ebundala.github.io/microvm-studio/
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled Firecracker and jailer are Apache 2.0; their license
+files ship in `licenses/firecracker/`.

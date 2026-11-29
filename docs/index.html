@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MicroVM Studio</title>
+<meta name="description" content="A Linux desktop app for running Firecracker microVMs on your own machine: get an image, create a VM, open a shell in it, and reach its web services on localhost.">
+<meta property="og:title" content="MicroVM Studio">
+<meta property="og:description" content="Real Linux VMs, up in seconds, from a desktop app. No cloud account, no YAML.">
+<meta property="og:image" content="https://ebundala.github.io/microvm-studio/screenshots/hero.png">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Colours come from the logo: night-blue tile, teal machine, orange spark. */
+  :root {
+    --bg: #F1F4F9;
+    --surface: #FFFFFF;
+    --ink: #121A2E;
+    --muted: #4E5A70;
+    --line: #D6DDE8;
+    --accent: #0F766E;
+    --accent-ink: #FFFFFF;
+    --spark: #C2410C;
+    --code-bg: #E4E9F1;
+    --hero-bg: #0E1528;
+    --hero-ink: #E8EDF7;
+    --hero-muted: #A6B1C7;
+    --hero-line: #26314F;
+    --teal: #2DD4BF;
+    --shadow: 0 1px 2px rgba(18, 26, 46, .08), 0 18px 40px -18px rgba(18, 26, 46, .45);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B1020;
+      --surface: #141B2E;
+      --ink: #E8EDF7;
+      --muted: #A6B1C7;
+      --line: #26314F;
+      --accent: #2DD4BF;
+      --accent-ink: #04201C;
+      --spark: #FB923C;
+      --code-bg: #1C2540;
+      --hero-bg: #070B17;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 20px 48px -20px rgba(0, 0, 0, .8);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 "IBM Plex Sans", system-ui, sans-serif; }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; border-radius: 4px; }
+  code, pre { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .86em; }
+  code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  @media (min-width: 720px) { .wrap { padding: 0 32px; } }
+
+  /* Hero: dark band, like the app */
+  .hero-band { background: var(--hero-bg); color: var(--hero-ink); padding-bottom: 1px; }
+  header.top { padding: 20px 0; }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; color: var(--hero-ink); text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  nav.top a { color: var(--hero-muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav.top a:hover { color: var(--hero-ink); }
+
+  .hero { padding: 36px 0 0; display: grid; gap: 32px; align-items: center; }
+  @media (min-width: 900px) { .hero { grid-template-columns: 1fr auto; } }
+  .hero h1 { font-size: clamp(36px, 6vw, 62px); line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; margin: 0 0 20px; max-width: 16ch; }
+  .hero h1 em { font-style: normal; color: var(--teal); }
+  .hero p.lede { font-size: clamp(18px, 2vw, 21px); color: var(--hero-muted); max-width: 56ch; margin: 0 0 28px; }
+  .hero .logo { width: 200px; filter: drop-shadow(0 24px 40px rgba(45, 212, 191, .18)); }
+  @media (max-width: 899px) { .hero .logo { display: none; } }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 6px; font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid transparent; }
+  .btn.primary { background: var(--teal); color: #04201C; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.secondary { border-color: var(--hero-line); color: var(--hero-ink); }
+  .btn.secondary:hover { border-color: var(--hero-muted); }
+  .note { color: var(--hero-muted); font-size: 14px; }
+
+  .shot { border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: #16181C; }
+  .hero-shot { margin: 48px 0 -120px; }
+  .after-hero { padding-top: 120px; }
+
+  section { padding: 72px 0 0; }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); line-height: 1.15; letter-spacing: -0.015em; margin: 0 0 12px; font-weight: 700; }
+  h3 { font-size: 19px; margin: 0 0 6px; font-weight: 600; }
+  .section-intro { color: var(--muted); max-width: 62ch; margin: 0 0 28px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
+  .card p { margin: 6px 0 0; font-size: 15px; color: var(--muted); }
+
+  /* Three routes to an image */
+  .routes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); counter-reset: route; }
+  .routes .card { position: relative; padding-top: 52px; }
+  .routes .card::before {
+    counter-increment: route; content: counter(route);
+    position: absolute; top: 16px; left: 20px; width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: 14px;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  .routes .effort { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--spark); margin-top: 12px; }
+
+  /* Request path diagram */
+  .flow { display: grid; gap: 0; grid-template-columns: 1fr; align-items: stretch; }
+  @media (min-width: 860px) { .flow { grid-template-columns: 1fr 64px 1fr 64px 1fr; } }
+  .flow .node { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+  .flow .node.vm { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+  .flow .label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .flow .addr { font-family: "IBM Plex Mono", monospace; font-size: 14px; margin: 6px 0 4px; overflow-wrap: anywhere; }
+  .flow .node p { margin: 0; font-size: 14px; color: var(--muted); }
+  .flow .arrow { display: grid; place-items: center; color: var(--muted); font-size: 22px; padding: 6px 0; }
+  @media (max-width: 859px) { .flow .arrow { transform: rotate(90deg); } }
+
+  /* Features table */
+  .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; min-width: 640px; }
+  th, td { text-align: left; padding: 12px 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  th { font-weight: 600; background: var(--code-bg); }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+
+  .gallery { display: grid; gap: 28px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .gallery { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { margin-top: 12px; color: var(--muted); font-size: 15px; max-width: 52ch; }
+
+  .install { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  .install > *, .routes > *, .gallery > *, .flow > * { min-width: 0; }
+  @media (min-width: 1000px) { .install { grid-template-columns: 1fr 1fr; } .install .card:first-child { grid-column: 1 / -1; } }
+  .install pre { font-size: 13px; }
+  .install .card h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .install .card h3 small { font-weight: 400; font-size: 14px; color: var(--muted); }
+  pre { background: var(--code-bg); border-radius: 6px; padding: 12px 14px; margin: 10px 0 0; overflow-x: auto; line-height: 1.5; }
+  .install p { margin: 8px 0 0; font-size: 15px; }
+  .aside { margin-top: 28px; max-width: 72ch; color: var(--muted); font-size: 15px; }
+  .aside strong { color: var(--ink); }
+
+  footer { padding: 72px 0 40px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; border-top: 1px solid var(--line); padding-top: 24px; }
+
+  @media (max-width: 560px) {
+    nav.top a:not(:last-child) { display: none; }
+    .hero { padding-top: 16px; }
+    section { padding-top: 56px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero-band">
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="icon.png" alt="">MicroVM Studio</a>
+      <nav class="top" aria-label="Main">
+        <a href="#images">Images</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/ebundala/microvm-studio">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Real Linux VMs, <em>up in seconds</em>, on your desktop.</h1>
+        <p class="lede">MicroVM Studio runs Firecracker microVMs on your own Linux machine. Download an image, create a VM, open a shell in it, and reach its web services on localhost. No cloud account and no config files.</p>
+        <div class="actions">
+          <a class="btn primary" href="#install">Download for Linux</a>
+          <a class="btn secondary" href="https://github.com/ebundala/microvm-studio">View source on GitHub</a>
+          <span class="note">Free and open source (MIT). 64-bit Linux with KVM.</span>
+        </div>
+      </div>
+      <img class="logo" src="logo.png" width="200" height="200" alt="">
+    </div>
+
+    <img class="shot hero-shot" src="screenshots/hero.png" width="1180" height="920"
+         alt="The Images page: a 'Get started in one click' banner with a Download what I need button, a list of ready-made images (Linux kernel, Alpine Linux, Ubuntu 24.04), and recipe cards for Alpine, Hermes agent, Ubuntu and a user's own Python tools recipe.">
+  </div>
+</div>
+
+<main class="after-hero">
+  <section id="why">
+    <div class="wrap">
+      <h2>A sandbox that is a whole machine</h2>
+      <p class="section-intro">Each VM has its own kernel, its own disk and its own network, so whatever runs inside cannot touch your files or your other projects. Use one to try an untrusted script, run an AI agent with a shell, or keep a service running without installing it on your laptop.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Every VM gets</th><th scope="col">What it means</th></tr></thead>
+          <tbody>
+            <tr><td>A shell</td><td>A terminal in the app, plus a web shell (ttyd) on port 7681 inside the VM</td></tr>
+            <tr><td>A file browser</td><td>Upload and download files on port 7682, through the same localhost proxy</td></tr>
+            <tr><td>A persistent disk</td><td>What you install survives restarts. The image underneath stays read-only and shared</td></tr>
+            <tr><td>Its own network</td><td>Outbound internet through NAT, with allow and deny rules per VM on the <b>Egress</b> tab</td></tr>
+            <tr><td>Secrets</td><td>API keys handed to the VM at boot and kept in memory at <code>/run/secrets</code>, never written to its disk</td></tr>
+            <tr><td>Logs</td><td>Boot and service output streamed live into the app</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="services">
+    <div class="wrap">
+      <h2>Its web services, on localhost</h2>
+      <p class="section-intro">Anything listening inside a VM is one URL away. The app's built-in proxy forwards each path to the right VM and port, so you never deal with VM addresses.</p>
+      <div class="flow" role="img" aria-label="Your browser opens 127.0.0.1:7000/vms/dev1/p/7682/; MicroVM Studio's proxy forwards it to the VM dev1 at 10.100.0.42 port 7682, where the file browser answers.">
+        <div class="node">
+          <div class="label">Your browser</div>
+          <div class="addr">http://127.0.0.1:7000/vms/dev1/p/7682/</div>
+          <p>Only reachable from this machine.</p>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node">
+          <div class="label">MicroVM Studio proxy</div>
+          <div class="addr">/vms/&lt;name&gt;/p/&lt;port&gt;</div>
+          <p>Finds the VM by name and strips the prefix.</p>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node vm">
+          <div class="label">VM “dev1”</div>
+          <div class="addr">10.100.0.42:7682</div>
+          <p>The file browser, or any port you run.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="images">
+    <div class="wrap">
+      <h2>Three ways to get an image</h2>
+      <p class="section-intro">A VM boots a kernel plus a root filesystem. Start with the easy route and go further only when you need to.</p>
+      <div class="routes">
+        <div class="card">
+          <h3>Download a ready-made one</h3>
+          <p>One click fetches the kernel and an Alpine or Ubuntu image from the latest release and checks it against the release's checksums.</p>
+          <div class="effort">no Docker needed</div>
+        </div>
+        <div class="card">
+          <h3>Build a recipe</h3>
+          <p>A recipe is a folder with a Dockerfile. Press Build and watch each step: Docker build, export, init, ext4 image. The full log is a click away.</p>
+          <div class="effort">needs Docker</div>
+        </div>
+        <div class="card">
+          <h3>Customize your own</h3>
+          <p>Customize copies a recipe into <em>My recipes</em> and opens its folder. Add your packages to the Dockerfile and build. No root needed.</p>
+          <div class="effort">a few lines of Dockerfile</div>
+        </div>
+      </div>
+
+      <div class="gallery" style="margin-top: 40px; align-items: center">
+        <figure>
+          <img class="shot" src="screenshots/building.png" width="1180" height="720"
+               alt="A build in progress: steps Prepare and Docker build ticked, Export filesystem active, then Install init, Create ext4 image and Add to library still to come, with the build log below.">
+        </figure>
+        <figure>
+          <figcaption style="margin-top: 0">
+            <h3 style="color: var(--ink)">Builds that explain themselves</h3>
+            <p>Before a build starts, the app checks for Docker, your access to it, <code>make</code>, <code>mkfs.ext4</code> and <code>fakeroot</code>, and shows the command that fixes anything missing.</p>
+            <p>During the build you see which step it is on and how long it has taken. If it fails, the log opens at the failing step.</p>
+            <p>Builds run in your cache folder as your own user, and the image still gets proper root-owned files.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="section-intro">Every download is a self-contained build for 64-bit Linux: .NET does not need to be installed, and Firecracker and jailer are included. Files for each version are on the <a href="https://github.com/ebundala/microvm-studio/releases/latest">releases page</a>.</p>
+
+      <div class="install">
+        <div class="card">
+          <h3>Debian and Ubuntu <small>.deb</small></h3>
+          <p>Download <code>microvm-studio_&lt;version&gt;_amd64.deb</code> from the <a href="https://github.com/ebundala/microvm-studio/releases/latest">latest release</a>, then:</p>
+          <pre>sudo apt install ./microvm-studio_*_amd64.deb</pre>
+          <p>Adds MicroVM Studio to your app menu. Nothing else to set up.</p>
+        </div>
+        <div class="card">
+          <h3>Any distro <small>AppImage</small></h3>
+          <p><a href="https://github.com/ebundala/microvm-studio/releases/latest/download/MicroVMStudio-x86_64.AppImage">Download MicroVMStudio-x86_64.AppImage</a>, then:</p>
+          <pre>chmod +x MicroVMStudio-x86_64.AppImage
+./MicroVMStudio-x86_64.AppImage --install-helper
+./MicroVMStudio-x86_64.AppImage</pre>
+        </div>
+        <div class="card">
+          <h3>Any distro <small>tarball</small></h3>
+          <p><a href="https://github.com/ebundala/microvm-studio/releases/latest/download/microvm-studio-linux-x64.tar.gz">Download microvm-studio-linux-x64.tar.gz</a>, then:</p>
+          <pre>tar -xzf microvm-studio-linux-x64.tar.gz
+cd microvm-studio
+sudo ./install-helper.sh
+./MicroVMStudio</pre>
+        </div>
+      </div>
+
+      <p class="aside"><strong>Why a one-time helper install?</strong> The app runs as you. Network interfaces and jailed VMs need root, so a small helper does only those things and is started through polkit, which asks for your password. polkit only runs programs from a system folder, so the helper is installed once. The .deb does this for you.</p>
+      <p class="aside"><strong>Requirements:</strong> a CPU with virtualization turned on (<code>/dev/kvm</code>) and cgroup v2, which current distros use by default. The app's <b>Host</b> page checks both.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MicroVM Studio is MIT licensed. Firecracker is Apache 2.0.</span>
+    <a href="https://github.com/ebundala/microvm-studio">Source</a>
+    <a href="https://github.com/ebundala/microvm-studio/releases">Releases</a>
+    <a href="https://github.com/ebundala/microvm-studio/issues">Report a problem</a>
+  </div>
+</footer>
+
+</body>
+</html>
