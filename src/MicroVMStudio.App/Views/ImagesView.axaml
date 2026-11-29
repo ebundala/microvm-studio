@@ -50,6 +50,10 @@
                     IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
                 <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
             </Border>
+            <Border Background="#4A3410" Padding="12,8" CornerRadius="6"
+                    IsVisible="{Binding MissingWarning, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding MissingWarning}" Foreground="#FDE7C2" TextWrapping="Wrap" />
+            </Border>
             <Border Background="#123A30" Padding="12,8" CornerRadius="6"
                     IsVisible="{Binding Notice, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
                 <TextBlock Text="{Binding Notice}" Foreground="#C8F5E9" TextWrapping="Wrap" />
@@ -297,7 +301,7 @@
                                                 <StackPanel Grid.Column="5" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding BuiltAt}" FontSize="12" />
                                                     <TextBlock Text="{Binding UsageLabel}" FontSize="11"
-                                                               Foreground="#6E7781" />
+                                                               Foreground="{Binding UsageBrush}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <Button Grid.Column="6" Content="Delete" HorizontalAlignment="Right"
                                                         IsEnabled="{Binding CanDelete}"

@@ -62,7 +62,7 @@ Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
 Shot("images-first-run.png", 1180, 1180, _ => Task.CompletedTask);
 
 // 2. A build in progress, with its steps and log.
-Run(() => Seed(host.Services));
+Run(() => Seed(host.Services, scratch.FullName));
 Shot("images-building.png", 1180, 1500, vm =>
 {
     vm.HasJob = true;
@@ -85,6 +85,18 @@ Shot("images-building.png", 1180, 1500, vm =>
         ">>> Exporting rootfs to ~/.cache/microvm-studio/out/rootfs-staging-python-tools");
     return Task.CompletedTask;
 });
+
+if (Environment.GetEnvironmentVariable("SHOT_MISSING") == "1")
+{
+    Run(async () =>
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        db.Images.Add(new VmImage { Id = "u", Kind = ImageKind.Rootfs, Name = "ubuntu", Digest = "sha256:e78b34c47742a45dd137", PathOnHost = "/nonexistent/rootfs-ubuntu.ext4", DistroDir = "ubuntu", SizeBytes = 244_318_208, BuiltAt = DateTime.UtcNow.AddDays(-20) });
+        await db.SaveChangesAsync();
+    });
+    Shot("images-missing.png", 1180, 1500, _ => Task.CompletedTask);
+}
 
 Console.WriteLine($"Wrote screenshots to {outDir}");
 scratch.Delete(recursive: true);
@@ -110,13 +122,18 @@ void Shot(string file, int width, int height, Func<ImagesViewModel, Task> arrang
     Console.WriteLine(file);
 }
 
-static async Task Seed(IServiceProvider services)
+static async Task Seed(IServiceProvider services, string dir)
 {
+    // Real (empty) files: the library flags rows whose file is missing.
+    var kernelPath = Path.Combine(dir, "vmlinux.bin");
+    var rootfsPath = Path.Combine(dir, "rootfs-alpine.ext4");
+    File.WriteAllText(kernelPath, "");
+    File.WriteAllText(rootfsPath, "");
     using var scope = services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
     db.Images.AddRange(
-        new VmImage { Id = "k", Kind = ImageKind.Kernel, Name = "vmlinux", Digest = "sha256:4b1f0c9e7d2a5f3b8c6e1a9d", PathOnHost = "/x", SizeBytes = 38_357_896, BuiltAt = DateTime.UtcNow.AddDays(-2) },
-        new VmImage { Id = "a", Kind = ImageKind.Rootfs, Name = "alpine", Digest = "sha256:9e3c7b21f0d8a4e6c2b5f1a7", PathOnHost = "/y", DistroDir = "alpine", SizeBytes = 158_334_976, BuiltAt = DateTime.UtcNow.AddDays(-2) });
+        new VmImage { Id = "k", Kind = ImageKind.Kernel, Name = "vmlinux", Digest = "sha256:4b1f0c9e7d2a5f3b8c6e1a9d", PathOnHost = kernelPath, SizeBytes = 38_357_896, BuiltAt = DateTime.UtcNow.AddDays(-2) },
+        new VmImage { Id = "a", Kind = ImageKind.Rootfs, Name = "alpine", Digest = "sha256:9e3c7b21f0d8a4e6c2b5f1a7", PathOnHost = rootfsPath, DistroDir = "alpine", SizeBytes = 158_334_976, BuiltAt = DateTime.UtcNow.AddDays(-2) });
     await db.SaveChangesAsync();
 }
 

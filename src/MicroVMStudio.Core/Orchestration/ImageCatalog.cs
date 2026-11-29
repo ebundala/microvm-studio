@@ -349,6 +349,22 @@ public sealed class ImageCatalog(
             // same digest and simply refreshes the existing row rather than
             // accumulating duplicates.
             var existing = await db.Images.FirstOrDefaultAsync(i => i.Digest == written.Digest, c);
+
+            // A library row whose file has disappeared from disk is repaired in
+            // place rather than duplicated: VMs reference images by row id, so
+            // re-downloading or rebuilding the same image makes them bootable again.
+            if (existing is null)
+            {
+                var candidates = await db.Images.Where(i => i.Kind == kind && i.Name == name).ToListAsync(c);
+                existing = candidates.FirstOrDefault(i => !File.Exists(i.PathOnHost));
+                if (existing is not null)
+                {
+                    logger.LogInformation("Repairing {Kind} image {Name}: file {Old} was missing, now {New}",
+                        kind, name, existing.PathOnHost, written.PathOnHost);
+                    existing.Digest = written.Digest;
+                }
+            }
+
             if (existing is not null)
             {
                 existing.Name = name;

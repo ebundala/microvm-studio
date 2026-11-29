@@ -54,6 +54,22 @@ public sealed class VmOrchestrator(
 
                 if (vm.Status >= VmStatus.Running) return null;
 
+                // Checked before anything is allocated or launched: a library row
+                // whose file has gone otherwise fails deep inside the helper as an
+                // opaque `ln: No such file or directory`.
+                var kernelImage = await db.Images.FirstAsync(i => i.Id == vm.KernelImageId, c);
+                var rootfsImage = await db.Images.FirstAsync(i => i.Id == vm.RootfsImageId, c);
+                foreach (var image in new[] { kernelImage, rootfsImage })
+                {
+                    if (!File.Exists(image.PathOnHost))
+                    {
+                        throw new BootFailedException("image_missing",
+                            $"The {image.Kind.ToString().ToLowerInvariant()} image '{image.Name}' is missing "
+                            + $"from disk ({image.PathOnHost}). Open Images and download or build "
+                            + $"'{image.Name}' again; this VM will use the new copy.");
+                    }
+                }
+
                 if (vm.VsockCid == 0) vm.VsockCid = await allocator.AllocateVsockCidAsync(db, c);
                 if (vm.RuntimeUid == 0)
                 {

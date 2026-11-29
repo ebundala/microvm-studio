@@ -36,6 +36,7 @@ public partial class ImagesViewModel : ViewModelBase
     [ObservableProperty] public partial bool Building { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
     [ObservableProperty] public partial string? Notice { get; set; }
+    [ObservableProperty] public partial string? MissingWarning { get; set; }
 
     // job progress
     [ObservableProperty] public partial string JobTitle { get; set; } = "";
@@ -136,10 +137,18 @@ public partial class ImagesViewModel : ViewModelBase
                 Images.Add(new ImageRowViewModel(
                     image, usage.TryGetValue(image.Id, out var count) ? count : 0));
             }
-            HasKernel = images.Any(i => i.Kind == ImageKind.Kernel);
-            HasRootfs = images.Any(i => i.Kind == ImageKind.Rootfs);
+            // A row whose file is gone is not usable: it must not count as
+            // "installed", or the one-click start would skip what is missing.
+            var present = images.Where(i => System.IO.File.Exists(i.PathOnHost)).ToList();
+            HasKernel = present.Any(i => i.Kind == ImageKind.Kernel);
+            HasRootfs = present.Any(i => i.Kind == ImageKind.Rootfs);
 
-            var installed = images.Select(i => (i.Kind, i.Name)).ToHashSet();
+            var missing = images.Count - present.Count;
+            MissingWarning = missing == 0 ? null : missing == 1
+                    ? "One image in the library is missing its file, so VMs using it cannot boot. Download or build it again below; those VMs will use the new copy."
+                    : $"{missing} images in the library are missing their files, so VMs using them cannot boot. Download or build them again below; those VMs will use the new copies.";
+
+            var installed = present.Select(i => (i.Kind, i.Name)).ToHashSet();
             Prebuilt.Clear();
             foreach (var p in _catalog.ListPrebuilt())
             {
@@ -148,7 +157,7 @@ public partial class ImagesViewModel : ViewModelBase
 
             foreach (var card in Recipes)
             {
-                card.Built = images.FirstOrDefault(i => i.Kind == ImageKind.Rootfs && i.DistroDir == card.Recipe.Name)
+                card.Built = present.FirstOrDefault(i => i.Kind == ImageKind.Rootfs && i.DistroDir == card.Recipe.Name)
                     is { } built ? $"In library · built {built.BuiltAt.ToLocalTime():yyyy-MM-dd HH:mm}" : null;
             }
         }
@@ -508,8 +517,15 @@ public sealed class ImageRowViewModel(VmImage image, int usedByVms)
     public string? DistroDir { get; } = image.DistroDir;
     public int UsedByVms { get; } = usedByVms;
 
+    public bool Missing { get; } = !System.IO.File.Exists(image.PathOnHost);
+
     public bool CanDelete => UsedByVms == 0;
-    public string UsageLabel => UsedByVms == 0 ? "unused" : $"used by {UsedByVms} VM(s)";
+    public string UsageLabel => Missing
+        ? "file missing: download or build again"
+        : UsedByVms == 0 ? "unused" : $"used by {UsedByVms} VM(s)";
+    public IBrush UsageBrush => Missing
+        ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
+        : new SolidColorBrush(Color.FromRgb(0x6E, 0x77, 0x81));
 
     private static string FormatBytes(long bytes) => bytes switch
     {
