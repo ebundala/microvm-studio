@@ -24,11 +24,13 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     private readonly VmManager _manager;
     private readonly VmServiceRegistry _registry;
     private readonly VmLogHub _logs;
+    private readonly VmReconciler _reconciler;
     private readonly StudioOptions _options;
     private readonly string _vmId;
 
     private readonly Action<string, string> _lineHandler;
     private readonly Action<string> _servicesHandler;
+    private readonly Action _reconcilerHandler;
 
     [ObservableProperty] public partial Vm? Vm { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
@@ -77,6 +79,14 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         };
         _registry.ServicesChanged += _servicesHandler;
 
+        // Status changes (Booting → Running, crashes, restarts) are driven by the
+        // reconciler, not by this view. Without this the view keeps the status it
+        // loaded on open, and e.g. service Open buttons stay disabled forever if
+        // the view was opened mid-boot.
+        _reconciler = services.GetRequiredService<VmReconciler>();
+        _reconcilerHandler = () => Dispatcher.UIThread.Post(() => _ = RefreshStatusAsync());
+        _reconciler.Changed += _reconcilerHandler;
+
         foreach (var line in _logs.Tail(vmId, _options.LogBufferLines)) LogLines.Add(line);
 
         _ = RefreshAsync();
@@ -97,6 +107,29 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
 
             OnPropertyChanged(nameof(ShellUrl));
             Error = null;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Reconciler-driven refresh: VM status, event timeline and services only.
+    /// Deliberately does not reload secrets or egress rules — egress edits are
+    /// local until Apply, and a background tick must not discard them.
+    /// </summary>
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            var vm = await _manager.GetAsync(_vmId);
+            if (vm is null) return;
+
+            Vm = vm;
+            Replace(Events, await _manager.GetEventsAsync(_vmId, 50));
+            RefreshServices();
+            OnPropertyChanged(nameof(ShellUrl));
         }
         catch (Exception ex)
         {
@@ -230,6 +263,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     {
         _logs.LineAppended -= _lineHandler;
         _registry.ServicesChanged -= _servicesHandler;
+        _reconciler.Changed -= _reconcilerHandler;
     }
 }
 

@@ -24,6 +24,11 @@ namespace MicroVMStudio.Core.Helper;
 ///  3. polkit requires the exec target to be an absolute, root-owned path, so
 ///     the binary must be installed by packaging/install.sh — it cannot be run
 ///     out of the build directory.
+///
+/// Consequence for shutdown: pkexec execs the helper in place, so the child we
+/// hold is a root process and <c>Process.Kill</c> fails with EPERM. The only
+/// way an unprivileged app can stop it is to end the supervisor thread, which
+/// makes the kernel deliver pkexec's PDEATHSIG (SIGTERM) to the helper.
 /// </summary>
 public sealed class HelperSupervisor(
     HelperClient client,
@@ -35,6 +40,7 @@ public sealed class HelperSupervisor(
 
     private Thread? _thread;
     private Process? _process;
+    private CancellationTokenSource? _stopRequested;
     private volatile bool _disposed;
 
     /// <summary>Raised for each line the helper writes to stdout/stderr.</summary>
@@ -76,9 +82,12 @@ public sealed class HelperSupervisor(
             alreadySupervising = _thread is { IsAlive: true };
             if (!alreadySupervising)
             {
+                _stopRequested?.Dispose();
+                var stop = _stopRequested = new CancellationTokenSource();
+
                 // IsBackground=false: this thread must outlive any threadpool
                 // churn, because PR_SET_PDEATHSIG is bound to it (see remarks).
-                _thread = new Thread(() => RunHelperThread(started))
+                _thread = new Thread(() => RunHelperThread(started, stop.Token))
                 {
                     IsBackground = false,
                     Name = "helper-supervisor",
@@ -105,7 +114,7 @@ public sealed class HelperSupervisor(
         return await WaitForSocketAsync(ct);
     }
 
-    private void RunHelperThread(TaskCompletionSource<bool> started)
+    private void RunHelperThread(TaskCompletionSource<bool> started, CancellationToken stopRequested)
     {
         try
         {
@@ -144,8 +153,17 @@ public sealed class HelperSupervisor(
 
             // Block this thread for the helper's entire lifetime. This is the
             // whole point of the dedicated thread: the creating thread must stay
-            // alive or PR_SET_PDEATHSIG fires.
-            proc.WaitForExit();
+            // alive or PR_SET_PDEATHSIG fires. Stop() cancels the wait so the
+            // thread can end — deliberately firing PDEATHSIG — instead of this
+            // non-background thread blocking process exit forever.
+            try
+            {
+                proc.WaitForExitAsync(stopRequested).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
 
             if (proc.ExitCode == 127)
             {
@@ -223,18 +241,39 @@ public sealed class HelperSupervisor(
     /// </summary>
     public void Stop()
     {
+        Process? proc;
+        Thread? thread;
+        CancellationTokenSource? stop;
         lock (_gate)
         {
-            if (_process is not { HasExited: false }) return;
-            try
+            proc = _process;
+            thread = _thread;
+            stop = _stopRequested;
+        }
+
+        // Not under _gate: the supervisor thread takes _gate in its finally, so
+        // joining it while holding the lock would deadlock.
+        try
+        {
+            stop?.Cancel();
+            if (thread is not null && thread != Thread.CurrentThread)
             {
-                _process.Kill(entireProcessTree: false);
-                _process.WaitForExit(5000);
+                thread.Join(TimeSpan.FromSeconds(2));
             }
-            catch (Exception ex)
+
+            // The thread has ended, so the kernel has sent the helper SIGTERM.
+            // Wait for it to finish its graceful shutdown. If it doesn't, the
+            // process can still exit; the next launch reconnects to it.
+            if (proc is { HasExited: false } && !proc.WaitForExit(5000))
             {
-                logger.LogWarning(ex, "Failed to stop the helper cleanly");
+                logger.LogWarning(
+                    "Helper (pid {Pid}) still running 5s after stop; the next launch will reconnect to it.",
+                    proc.Id);
             }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to stop the helper cleanly");
         }
     }
 
