@@ -70,6 +70,19 @@ public class TerminalView : Base
 
     private void OnViewUnloaded(object? sender, RoutedEventArgs e) => Disconnect();
 
+    /// <summary>
+    /// The base class cancels and disposes <c>_processCts</c> here, and Avalonia
+    /// raises this and <c>Unloaded</c> in either order when a window closes.
+    /// Disconnecting first leaves the field holding a spare token source the base
+    /// can safely cancel, so neither order throws. An exception here escapes the
+    /// window close and leaves a frozen window behind.
+    /// </summary>
+    protected override void OnDetachedFromLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
+    {
+        Disconnect();
+        base.OnDetachedFromLogicalTree(e);
+    }
+
     public async Task ReconnectAsync()
     {
         Disconnect();
@@ -116,16 +129,30 @@ public class TerminalView : Base
         }
     }
 
+    /// <summary>
+    /// Safe to call any number of times, before or after the base class has torn
+    /// itself down. The base may already have disposed the token source it shares
+    /// with us, and it dereferences <c>_processCts</c> without a null check, so the
+    /// field is always left holding a fresh, already-cancelled spare.
+    /// </summary>
     private void Disconnect()
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
+        var cts = _cts;
         _cts = null;
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { /* the base disposed it */ }
+            cts.Dispose();
+        }
+
         _connection?.Dispose();
         _connection = null;
         _connectedUrl = null;
         PtyField.SetValue(this, null);
-        CtsField.SetValue(this, null);
+
+        var spare = new CancellationTokenSource();
+        spare.Cancel();
+        CtsField.SetValue(this, spare);
     }
 
     private static string ToWebSocketScheme(string url) =>

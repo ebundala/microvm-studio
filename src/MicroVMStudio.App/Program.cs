@@ -39,14 +39,36 @@ sealed class Program
             return 1;
         }
 
+        var exitCode = 0;
         try
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            // Must not escape Main. An unhandled exception starts process exit
+            // while the web host is still running; its console lifetime then waits
+            // for a clean host stop that never comes, and the app hangs with a
+            // frozen window. Logging and falling through to the cleanup below
+            // lets the process actually end.
+            Console.Error.WriteLine($"MicroVM Studio UI failed: {ex}");
+            exitCode = 1;
         }
         finally
         {
             // Stopping the host does not stop the VMs: jailer is reparented to
             // init and keeps running, and the next launch adopts it.
+            //
+            // Last resort: if cleanup itself wedges, end the process anyway. A
+            // window that will not close is worse than a skipped graceful stop.
+            var watchdog = new Thread(() =>
+            {
+                Thread.Sleep(TimeSpan.FromSeconds(15));
+                Console.Error.WriteLine("Shutdown took over 15s; exiting without finishing it.");
+                Environment.Exit(2);
+            }) { IsBackground = true, Name = "shutdown watchdog" };
+            watchdog.Start();
+
             try
             {
                 // The supervisor's helper thread is deliberately IsBackground=false
@@ -56,6 +78,9 @@ sealed class Program
                 // port — which then fails the next launch with "address in use".
                 Host.Services.GetRequiredService<HelperSupervisor>().Stop();
                 Host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                // Disposing releases the console lifetime's shutdown block, so
+                // nothing is left waiting on a host that has already stopped.
+                ((IDisposable)Host).Dispose();
             }
             catch (Exception ex)
             {
@@ -63,7 +88,7 @@ sealed class Program
             }
         }
 
-        return 0;
+        return exitCode;
     }
 
     public static AppBuilder BuildAvaloniaApp()
