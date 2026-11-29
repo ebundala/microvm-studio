@@ -98,6 +98,62 @@ if (Environment.GetEnvironmentVariable("SHOT_MISSING") == "1")
     Shot("images-missing.png", 1180, 1500, _ => Task.CompletedTask);
 }
 
+// Accessibility audit: every page in both themes, with banners, pills and the
+// create dialog showing, so missing contrast is visible at a glance.
+if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
+{
+    foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+    {
+        Application.Current!.RequestedThemeVariant = variant;
+
+        Shot($"audit-images-{suffix}.png", 1180, 1250, vm =>
+        {
+            vm.Error = "Example error: the build of 'Python tools' failed (make exited with 2).";
+            vm.Notice = "Example notice: Rootfs 'alpine' added to the library.";
+            vm.MissingWarning = "Example warning: one image in the library is missing its file.";
+            vm.HasJob = true;
+            vm.Building = true;
+            vm.JobTitle = "Building Python tools";
+            vm.JobElapsed = "0:42";
+            string[] stages = ["Prepare", "Docker build", "Export filesystem", "Install init"];
+            for (var i = 0; i < stages.Length; i++)
+            {
+                vm.Stages.Add(new StageViewModel(stages[i]) { State = i == 0 ? StageState.Done : i == 1 ? StageState.Failed : i == 2 ? StageState.Active : StageState.Pending });
+            }
+            vm.ShowLog = true;
+            vm.LogText = ">>> Building Docker image: mvm-stock-rootfs-python-tools:dev";
+            return Task.CompletedTask;
+        });
+
+        var images = (IReadOnlyList<VmImage>)[
+            new VmImage { Id = "k", Kind = ImageKind.Kernel, Name = "vmlinux", Digest = "sha256:1", PathOnHost = "/k" },
+            new VmImage { Id = "a", Kind = ImageKind.Rootfs, Name = "alpine", Digest = "sha256:2", PathOnHost = "/a" }];
+        var list = new VmListViewModel(host.Services);
+        foreach (var (name, status) in new[] { ("web", VmStatus.Running), ("agent", VmStatus.Booting), ("ubuntu", VmStatus.BootFailed), ("scratch", VmStatus.Stopped) })
+        {
+            list.Items.Add(new VmRowViewModel(new Vm { Id = name, Name = name, Status = status, Vcpu = 1, MemoryMib = 1024, PrivateIp = "10.100.0.4", PrimaryPort = 8080, LastStateChangeAt = DateTime.UtcNow.AddMinutes(-12) }));
+        }
+        list.Error = "Example error: the helper is not connected.";
+        ShotView($"audit-vms-{suffix}.png", 1180, 700, new VmListView { DataContext = list });
+
+        list.CreateForm = new VmCreateViewModel(images, [], _ => Task.CompletedTask, () => { }) { Error = "Example error: a VM named 'web' already exists." };
+        ShotView($"audit-create-{suffix}.png", 1180, 900, new VmListView { DataContext = list });
+        list.CreateForm = null;
+
+        var disks = new DisksViewModel(host.Services);
+        Run(disks.RefreshAsync);
+        disks.UntrackedFiles.Add(new UntrackedFileViewModel("/var/lib/microvm-studio/disks/0aa137ab.img", 312_000_000));
+        disks.Error = "Example error: could not list disk files.";
+        ShotView($"audit-disks-{suffix}.png", 1180, 600, new DisksView { DataContext = disks });
+
+        var hostPage = new HostViewModel(host.Services, () => Task.CompletedTask);
+        hostPage.AdoptionSummary = "Example: adopted 2 running VMs from the last session.";
+        hostPage.Error = "Example error: helper did not answer.";
+        hostPage.OrphanVeths.Add("veth-mvm-1a2b3c");
+        ShotView($"audit-host-{suffix}.png", 1180, 1100, new HostView { DataContext = hostPage });
+    }
+}
+
 Console.WriteLine($"Wrote screenshots to {outDir}");
 scratch.Delete(recursive: true);
 return 0;
@@ -111,7 +167,6 @@ void Shot(string file, int width, int height, Func<ImagesViewModel, Task> arrang
     {
         Width = width,
         Height = height,
-        Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(0x16, 0x18, 0x1C)),
         Content = new ImagesView { DataContext = vm },
     };
     window.Show();
@@ -149,6 +204,17 @@ static void Run(Func<Task> work)
         Thread.Sleep(10);
     }
     task.GetAwaiter().GetResult();
+}
+
+void ShotView(string file, int width, int height, Control view)
+{
+    var window = new Window { Width = width, Height = height, Content = view };
+    window.Show();
+    Pump();
+    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame rendered");
+    frame.Save(Path.Combine(outDir, file));
+    window.Close();
+    Console.WriteLine(file);
 }
 
 static void Pump()

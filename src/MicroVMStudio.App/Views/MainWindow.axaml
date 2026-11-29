@@ -29,15 +29,15 @@
         <!-- Nothing in this app works without the helper, so its state is the
              first thing shown and it stays pinned above every view. -->
         <Border DockPanel.Dock="Top"
-                Background="#5A1A1A"
+                Background="{DynamicResource Mvm.ErrorBackground}"
                 Padding="16,10"
                 IsVisible="{Binding !HelperConnected}">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
                     <TextBlock Text="Privileged helper not connected"
-                               FontWeight="SemiBold" Foreground="White" />
+                               FontWeight="SemiBold" Foreground="{DynamicResource Mvm.ErrorForeground}" />
                     <TextBlock Text="{Binding HelperMessage}"
-                               Foreground="#F0D0D0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Mvm.ErrorForegroundMuted}" TextWrapping="Wrap"
                                IsVisible="{Binding HelperMessage, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
                 </StackPanel>
                 <Button Grid.Column="1"
@@ -48,13 +48,13 @@
             </Grid>
         </Border>
 
-        <Border DockPanel.Dock="Left" Width="200" Background="#1C1F24">
+        <Border DockPanel.Dock="Left" Width="200" Background="{DynamicResource Mvm.SidebarBackground}">
             <StackPanel Spacing="2" Margin="0,16">
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,14,20">
                     <Image Source="/Assets/microvm-studio.png" Width="30" Height="30" />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="MicroVM Studio" FontSize="16" FontWeight="Bold" />
-                        <TextBlock Text="{Binding Version}" FontSize="11" Foreground="#6E7781" />
+                        <TextBlock Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" />
                     </StackPanel>
                 </StackPanel>
                 <Button Classes="nav" Content="VMs"

@@ -13,21 +13,23 @@ public static class Converters
     /// "moving" states need to read differently from "broken" ones, because the
     /// user's next action differs — wait, versus go look at the logs.
     /// </summary>
+    ///
+    /// The pill carries white text in both themes, so these are fixed colours,
+    /// each at least 4.5:1 against white (WCAG AA for its 11 px label).
     public static readonly IValueConverter StatusBrush =
         new FuncValueConverter<VmStatus, IBrush>(status => status switch
         {
-            VmStatus.Running => new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43)),
+            VmStatus.Running => new SolidColorBrush(Color.FromRgb(0x1A, 0x7F, 0x37)),
             VmStatus.Provisioning or VmStatus.Booting or VmStatus.Stopping
-                => new SolidColorBrush(Color.FromRgb(0xBF, 0x8B, 0x00)),
+                => new SolidColorBrush(Color.FromRgb(0x9A, 0x67, 0x00)),
             VmStatus.Crashed or VmStatus.CrashLoopBackoff or VmStatus.BootFailed
                 => new SolidColorBrush(Color.FromRgb(0xCF, 0x22, 0x2E)),
-            _ => new SolidColorBrush(Color.FromRgb(0x6E, 0x77, 0x81)),
+            _ => new SolidColorBrush(Color.FromRgb(0x57, 0x60, 0x6A)),
         });
 
+    /// Text on the page background, so it follows the theme.
     public static readonly IValueConverter PreflightBrush =
-        new FuncValueConverter<bool, IBrush>(ok => ok
-            ? new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43))
-            : new SolidColorBrush(Color.FromRgb(0xCF, 0x22, 0x2E)));
+        new FuncValueConverter<bool, IBrush>(ok => ok ? ThemeBrushes.Success : ThemeBrushes.Danger);
 
     public static readonly IValueConverter PreflightGlyph =
         new FuncValueConverter<bool, string>(ok => ok ? "✓" : "✗");

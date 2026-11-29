@@ -5,6 +5,64 @@
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
+    <!--
+      Colours for both themes. Views use these through DynamicResource and never
+      hard-code a colour that sits on a theme-coloured surface, or text vanishes
+      in the other theme. Every text/background pair below meets WCAG AA
+      (4.5:1) in both themes. The terminal and log panes are the exception: they
+      stay dark in both themes and set their own light text.
+    -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="Mvm.CardBackground" Color="#1F2126" />
+                    <SolidColorBrush x:Key="Mvm.CardAltBackground" Color="#22262C" />
+                    <SolidColorBrush x:Key="Mvm.SidebarBackground" Color="#1C1F24" />
+                    <SolidColorBrush x:Key="Mvm.DialogBackground" Color="#1C1F24" />
+                    <SolidColorBrush x:Key="Mvm.Scrim" Color="#CC000000" />
+                    <SolidColorBrush x:Key="Mvm.Divider" Color="#2A2D33" />
+                    <SolidColorBrush x:Key="Mvm.TextSecondary" Color="#A1A8B3" />
+                    <SolidColorBrush x:Key="Mvm.TextTertiary" Color="#8B949E" />
+                    <SolidColorBrush x:Key="Mvm.Success" Color="#3FB950" />
+                    <SolidColorBrush x:Key="Mvm.Warning" Color="#D29922" />
+                    <SolidColorBrush x:Key="Mvm.Danger" Color="#FF7B72" />
+                    <SolidColorBrush x:Key="Mvm.Neutral" Color="#8B949E" />
+                    <SolidColorBrush x:Key="Mvm.Accent" Color="#14B8A6" />
+                    <SolidColorBrush x:Key="Mvm.ErrorBackground" Color="#5A1A1A" />
+                    <SolidColorBrush x:Key="Mvm.ErrorForeground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="Mvm.ErrorForegroundMuted" Color="#F0D0D0" />
+                    <SolidColorBrush x:Key="Mvm.WarningBackground" Color="#4A3410" />
+                    <SolidColorBrush x:Key="Mvm.WarningForeground" Color="#FDE7C2" />
+                    <SolidColorBrush x:Key="Mvm.SuccessBackground" Color="#123A30" />
+                    <SolidColorBrush x:Key="Mvm.SuccessForeground" Color="#C8F5E9" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="Mvm.CardBackground" Color="#F6F8FA" />
+                    <SolidColorBrush x:Key="Mvm.CardAltBackground" Color="#EEF1F5" />
+                    <SolidColorBrush x:Key="Mvm.SidebarBackground" Color="#EEF1F5" />
+                    <SolidColorBrush x:Key="Mvm.DialogBackground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="Mvm.Scrim" Color="#80000000" />
+                    <SolidColorBrush x:Key="Mvm.Divider" Color="#D0D7DE" />
+                    <SolidColorBrush x:Key="Mvm.TextSecondary" Color="#57606A" />
+                    <SolidColorBrush x:Key="Mvm.TextTertiary" Color="#5F6873" />
+                    <SolidColorBrush x:Key="Mvm.Success" Color="#1A7F37" />
+                    <SolidColorBrush x:Key="Mvm.Warning" Color="#875A00" />
+                    <SolidColorBrush x:Key="Mvm.Danger" Color="#CF222E" />
+                    <SolidColorBrush x:Key="Mvm.Neutral" Color="#5F6873" />
+                    <SolidColorBrush x:Key="Mvm.Accent" Color="#0F766E" />
+                    <SolidColorBrush x:Key="Mvm.ErrorBackground" Color="#FFEBE9" />
+                    <SolidColorBrush x:Key="Mvm.ErrorForeground" Color="#82071E" />
+                    <SolidColorBrush x:Key="Mvm.ErrorForegroundMuted" Color="#A40E26" />
+                    <SolidColorBrush x:Key="Mvm.WarningBackground" Color="#FFF8C5" />
+                    <SolidColorBrush x:Key="Mvm.WarningForeground" Color="#6F4E00" />
+                    <SolidColorBrush x:Key="Mvm.SuccessBackground" Color="#DAFBE1" />
+                    <SolidColorBrush x:Key="Mvm.SuccessForeground" Color="#0F5323" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>

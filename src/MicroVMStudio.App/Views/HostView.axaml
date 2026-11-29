@@ -12,7 +12,7 @@
     <UserControl.Styles>
         <Style Selector="TextBlock.label">
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="#8A8F98" />
+            <Setter Property="Foreground" Value="{DynamicResource Mvm.TextSecondary}" />
         </Style>
         <Style Selector="TextBlock.value">
             <Setter Property="FontFamily" Value="monospace" />
@@ -28,7 +28,7 @@
                 <Button Content="Refresh" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
             </StackPanel>
 
-            <Border Background="#1F2126" CornerRadius="6" Padding="14">
+            <Border Background="{DynamicResource Mvm.CardBackground}" CornerRadius="6" Padding="14">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="Auto,10,*,Auto">
                         <TextBlock Text="Helper" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -68,14 +68,13 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock FontSize="11" Foreground="#6E7781" TextWrapping="Wrap"
+                    <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
                                Text="If pkexec found no polkit agent to prompt with, start the helper by hand and press Reconnect:" />
-                    <SelectableTextBlock Text="{Binding ManualStartCommand}" Classes="value"
-                                         Foreground="#C9D1D9" />
+                    <SelectableTextBlock Text="{Binding ManualStartCommand}" Classes="value" />
                 </StackPanel>
             </Border>
 
-            <Border Background="#1F2126" CornerRadius="6" Padding="14">
+            <Border Background="{DynamicResource Mvm.CardBackground}" CornerRadius="6" Padding="14">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Configuration" FontWeight="SemiBold" />
                     <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
@@ -107,7 +106,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Background="#1F2126" CornerRadius="6" Padding="14">
+            <Border Background="{DynamicResource Mvm.CardBackground}" CornerRadius="6" Padding="14">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto,Auto">
                         <TextBlock Text="Host cleanup" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -118,7 +117,7 @@
                                 IsEnabled="{Binding HasOrphans}" />
                     </Grid>
 
-                    <TextBlock FontSize="11" Foreground="#6E7781" TextWrapping="Wrap"
+                    <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
                                Text="Network namespaces, veth pairs and jailer chroots on this host with no matching VM. Reclaiming is never automatic — an orphan can also mean the database was lost while VMs kept running." />
 
                     <TextBlock Text="No orphaned resources." Classes="label"
@@ -129,7 +128,7 @@
                         <ItemsControl ItemsSource="{Binding OrphanVeths}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" Classes="value" Foreground="#BF8B00" />
+                                    <TextBlock Text="{Binding}" Classes="value" Foreground="{DynamicResource Mvm.Warning}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -141,8 +140,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="orch:OrphanChroot">
                                     <Grid ColumnDefinitions="*,120">
-                                        <TextBlock Text="{Binding VmId}" Classes="value" Foreground="#BF8B00" />
-                                        <TextBlock Grid.Column="1" Classes="value" Foreground="#BF8B00"
+                                        <TextBlock Text="{Binding VmId}" Classes="value" Foreground="{DynamicResource Mvm.Warning}" />
+                                        <TextBlock Grid.Column="1" Classes="value" Foreground="{DynamicResource Mvm.Warning}"
                                                    Text="{Binding SizeBytes, StringFormat='{}{0:N0} B'}" />
                                     </Grid>
                                 </DataTemplate>
@@ -152,14 +151,14 @@
                 </StackPanel>
             </Border>
 
-            <Border Background="#1A3A2A" Padding="12,8" CornerRadius="4"
+            <Border Background="{DynamicResource Mvm.SuccessBackground}" Padding="12,8" CornerRadius="4"
                     IsVisible="{Binding AdoptionSummary, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding AdoptionSummary}" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AdoptionSummary}" Foreground="{DynamicResource Mvm.SuccessForeground}" TextWrapping="Wrap" />
             </Border>
 
-            <Border Background="#5A1A1A" Padding="12,8" CornerRadius="4"
+            <Border Background="{DynamicResource Mvm.ErrorBackground}" Padding="12,8" CornerRadius="4"
                     IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Mvm.ErrorForeground}" TextWrapping="Wrap" />
             </Border>
 
             <Expander Header="Helper output">

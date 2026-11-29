@@ -459,8 +459,9 @@ public partial class RecipeCardViewModel(ImageRecipe recipe) : ObservableObject
         : Recipe.Description;
     public bool IsUser => Recipe.IsUser;
     public string SourceLabel => Recipe.IsUser ? "MY RECIPE" : "BUILT-IN";
+    /// Badge behind white text: fixed colours, both above 4.5:1 against white.
     public IBrush SourceBrush => Recipe.IsUser
-        ? new SolidColorBrush(Color.FromRgb(0x14, 0xB8, 0xA6))
+        ? new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E))
         : new SolidColorBrush(Color.FromRgb(0x5B, 0x6B, 0x9A));
 
     [ObservableProperty] public partial string? Built { get; set; }
@@ -495,15 +496,16 @@ public partial class StageViewModel(string title) : ObservableObject
 
     public IBrush Brush => State switch
     {
-        StageState.Done => new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43)),
-        StageState.Active => new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)),
-        StageState.Failed => new SolidColorBrush(Color.FromRgb(0xCF, 0x22, 0x2E)),
-        _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x60, 0x6B)),
+        StageState.Done => ThemeBrushes.Success,
+        StageState.Active => ThemeBrushes.Warning,
+        StageState.Failed => ThemeBrushes.Danger,
+        _ => ThemeBrushes.Neutral,
     };
 
+    /// Pending steps are dimmed; the rest use the theme's normal text colour.
     public IBrush TitleBrush => State == StageState.Pending
-        ? new SolidColorBrush(Color.FromRgb(0x8A, 0x8F, 0x98))
-        : Brushes.White;
+        ? ThemeBrushes.TextSecondary
+        : ThemeBrushes.Get("SystemControlForegroundBaseHighBrush");
 }
 
 public sealed class ImageRowViewModel(VmImage image, int usedByVms)
@@ -523,9 +525,7 @@ public sealed class ImageRowViewModel(VmImage image, int usedByVms)
     public string UsageLabel => Missing
         ? "file missing: download or build again"
         : UsedByVms == 0 ? "unused" : $"used by {UsedByVms} VM(s)";
-    public IBrush UsageBrush => Missing
-        ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
-        : new SolidColorBrush(Color.FromRgb(0x6E, 0x77, 0x81));
+    public IBrush UsageBrush => Missing ? ThemeBrushes.Danger : ThemeBrushes.TextTertiary;
 
     private static string FormatBytes(long bytes) => bytes switch
     {

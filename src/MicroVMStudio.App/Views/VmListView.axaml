@@ -19,13 +19,13 @@
                         Command="{Binding NewCommand}" />
             </Grid>
 
-            <Border DockPanel.Dock="Top" Background="#5A1A1A" Padding="12,8" Margin="0,0,0,12"
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Mvm.ErrorBackground}" Padding="12,8" Margin="0,0,0,12"
                     IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Mvm.ErrorForeground}" TextWrapping="Wrap" />
             </Border>
 
             <TextBlock DockPanel.Dock="Top" Margin="0,40,0,0"
-                       HorizontalAlignment="Center" Foreground="#8A8F98"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource Mvm.TextSecondary}"
                        Text="No VMs yet. Build an image on the Images page, then create one here."
                        IsVisible="{Binding !Items.Count}" />
 
@@ -37,7 +37,7 @@
                         <Grid ColumnDefinitions="2*,Auto,1.4*,1.6*,Auto,Auto" Margin="0,6">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Resources}" FontSize="12" Foreground="#8A8F98" />
+                                <TextBlock Text="{Binding Resources}" FontSize="12" Foreground="{DynamicResource Mvm.TextSecondary}" />
                             </StackPanel>
 
                             <Border Grid.Column="1" CornerRadius="10" Padding="10,3"
@@ -49,7 +49,7 @@
                             <TextBlock Grid.Column="2" Text="{Binding PrivateIp}"
                                        VerticalAlignment="Center" FontFamily="monospace" />
                             <TextBlock Grid.Column="3" Text="{Binding Uptime}"
-                                       VerticalAlignment="Center" Foreground="#8A8F98" />
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Mvm.TextSecondary}" />
 
                             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6"
                                         VerticalAlignment="Center">
@@ -80,16 +80,16 @@
             </ListBox>
         </DockPanel>
 
-        <Border Grid.Column="1" Width="520" BorderBrush="#2A2E35" BorderThickness="1,0,0,0"
+        <Border Grid.Column="1" Width="520" BorderBrush="{DynamicResource Mvm.Divider}" BorderThickness="1,0,0,0"
                 IsVisible="{Binding Detail, Converter={x:Static app:Converters.IsNotNull}}">
             <ContentControl Content="{Binding Detail}" />
         </Border>
 
         <!-- Create is a modal overlay rather than a separate window: it needs the
              image and orphan-disk lists that this page already loaded. -->
-        <Border Grid.ColumnSpan="2" Background="#CC000000"
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource Mvm.Scrim}"
                 IsVisible="{Binding CreateForm, Converter={x:Static app:Converters.IsNotNull}}">
-            <Border Background="#1C1F24" CornerRadius="8" Padding="24"
+            <Border Background="{DynamicResource Mvm.DialogBackground}" CornerRadius="8" Padding="24"
                     Width="560" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <ContentControl Content="{Binding CreateForm}" />
             </Border>

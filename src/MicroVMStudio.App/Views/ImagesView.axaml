@@ -12,7 +12,7 @@
 
     <UserControl.Styles>
         <Style Selector="Border.card">
-            <Setter Property="Background" Value="#1F2126" />
+            <Setter Property="Background" Value="{DynamicResource Mvm.CardBackground}" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16" />
         </Style>
@@ -22,12 +22,12 @@
         </Style>
         <Style Selector="TextBlock.hint">
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="#8A8F98" />
+            <Setter Property="Foreground" Value="{DynamicResource Mvm.TextSecondary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.colhead">
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Foreground" Value="#8A8F98" />
+            <Setter Property="Foreground" Value="{DynamicResource Mvm.TextSecondary}" />
         </Style>
     </UserControl.Styles>
 
@@ -46,21 +46,21 @@
             </Grid>
 
             <!-- messages -->
-            <Border Background="#5A1A1A" Padding="12,8" CornerRadius="6"
+            <Border Background="{DynamicResource Mvm.ErrorBackground}" Padding="12,8" CornerRadius="6"
                     IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Mvm.ErrorForeground}" TextWrapping="Wrap" />
             </Border>
-            <Border Background="#4A3410" Padding="12,8" CornerRadius="6"
+            <Border Background="{DynamicResource Mvm.WarningBackground}" Padding="12,8" CornerRadius="6"
                     IsVisible="{Binding MissingWarning, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding MissingWarning}" Foreground="#FDE7C2" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding MissingWarning}" Foreground="{DynamicResource Mvm.WarningForeground}" TextWrapping="Wrap" />
             </Border>
-            <Border Background="#123A30" Padding="12,8" CornerRadius="6"
+            <Border Background="{DynamicResource Mvm.SuccessBackground}" Padding="12,8" CornerRadius="6"
                     IsVisible="{Binding Notice, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding Notice}" Foreground="#C8F5E9" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource Mvm.SuccessForeground}" TextWrapping="Wrap" />
             </Border>
 
             <!-- getting started -->
-            <Border Classes="card" BorderBrush="#14B8A6" BorderThickness="1"
+            <Border Classes="card" BorderBrush="{DynamicResource Mvm.Accent}" BorderThickness="1"
                     IsVisible="{Binding ShowGettingStarted}">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
                     <Image Source="/Assets/microvm-studio.png" Width="48" Height="48" VerticalAlignment="Top" />
@@ -80,7 +80,7 @@
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
                         <TextBlock Classes="section" Text="{Binding JobTitle}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding JobElapsed}" FontFamily="monospace"
-                                   Foreground="#8A8F98" VerticalAlignment="Center" />
+                                   Foreground="{DynamicResource Mvm.TextSecondary}" VerticalAlignment="Center" />
                         <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelBuildCommand}"
                                 IsVisible="{Binding Building}" />
                         <Button Grid.Column="3" Content="Close" Command="{Binding DismissJobCommand}"
@@ -138,12 +138,12 @@
                     <ItemsControl ItemsSource="{Binding Prebuilt}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:PrebuiltRowViewModel">
-                                <Border BorderBrush="#2A2D33" BorderThickness="0,0,0,1" Padding="16,10">
+                                <Border BorderBrush="{DynamicResource Mvm.Divider}" BorderThickness="0,0,0,1" Padding="16,10">
                                     <Grid ColumnDefinitions="*,90,110,150" ColumnSpacing="12">
                                         <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding KindLabel}"
-                                                   Foreground="#8A8F98" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="✓ in library" Foreground="#2EA043"
+                                                   Foreground="{DynamicResource Mvm.TextSecondary}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="✓ in library" Foreground="{DynamicResource Mvm.Success}"
                                                    VerticalAlignment="Center" IsVisible="{Binding Installed}" />
                                         <Button Grid.Column="3" Content="{Binding ActionLabel}"
                                                 HorizontalAlignment="Right"
@@ -188,9 +188,9 @@
                                                    Foreground="{Binding Ok, Converter={x:Static app:Converters.PreflightBrush}}" />
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" />
                                         <StackPanel Grid.Column="2" Spacing="2">
-                                            <TextBlock Text="{Binding Detail}" Foreground="#8A8F98" FontSize="12" />
+                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Mvm.TextSecondary}" FontSize="12" />
                                             <SelectableTextBlock Text="{Binding Fix}" FontFamily="monospace" FontSize="12"
-                                                                 Foreground="#F5C26B"
+                                                                 Foreground="{DynamicResource Mvm.Warning}"
                                                                  IsVisible="{Binding Fix, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
                                         </StackPanel>
                                     </Grid>
@@ -201,7 +201,7 @@
                 </Border>
 
                 <!-- customize form -->
-                <Border Classes="card" BorderBrush="#14B8A6" BorderThickness="1"
+                <Border Classes="card" BorderBrush="{DynamicResource Mvm.Accent}" BorderThickness="1"
                         IsVisible="{Binding CustomizeFrom, Converter={x:Static app:Converters.IsNotNull}}">
                     <StackPanel Spacing="10">
                         <TextBlock Classes="section"
@@ -237,9 +237,9 @@
                                         </Border>
                                     </Grid>
                                     <TextBlock Grid.Row="1" Text="{Binding Name}" FontFamily="monospace"
-                                               FontSize="11" Foreground="#6E7781" />
+                                               FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" />
                                     <TextBlock Grid.Row="2" Classes="hint" Text="{Binding Description}" />
-                                    <TextBlock Grid.Row="3" Text="{Binding Built}" FontSize="11" Foreground="#2EA043"
+                                    <TextBlock Grid.Row="3" Text="{Binding Built}" FontSize="11" Foreground="{DynamicResource Mvm.Success}"
                                                IsVisible="{Binding Built, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
                                     <WrapPanel Grid.Row="4" Orientation="Horizontal">
                                         <Button Classes="accent" Content="Build" Margin="0,4,6,0"
@@ -286,18 +286,18 @@
                             <ItemsControl ItemsSource="{Binding Images}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ImageRowViewModel">
-                                        <Border BorderBrush="#2A2D33" BorderThickness="0,1,0,0" Padding="16,8">
+                                        <Border BorderBrush="{DynamicResource Mvm.Divider}" BorderThickness="0,1,0,0" Padding="16,8">
                                             <Grid ColumnDefinitions="2*,90,110,90,*,160,90" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Kind}"
-                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                           Foreground="{DynamicResource Mvm.TextSecondary}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Text="{Binding ShortDigest}"
                                                            FontFamily="monospace" FontSize="11"
-                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                           Foreground="{DynamicResource Mvm.TextSecondary}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Size}"
                                                            VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="4" Text="{Binding DistroDir}"
-                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                           Foreground="{DynamicResource Mvm.TextSecondary}" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="5" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding BuiltAt}" FontSize="12" />
                                                     <TextBlock Text="{Binding UsageLabel}" FontSize="11"
