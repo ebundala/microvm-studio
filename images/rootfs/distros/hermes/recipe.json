@@ -1,0 +1,4 @@
+{
+  "title": "Hermes agent",
+  "description": "Ubuntu with the Hermes AI agent and its web dashboard preinstalled. Needs an OpenRouter key in the VM's secrets. Slow first build."
+}

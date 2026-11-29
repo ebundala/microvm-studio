@@ -23,8 +23,8 @@ public sealed class VmHelperService(
         return new PingResponse
         {
             Version = typeof(VmHelperService).Assembly.GetName().Version?.ToString() ?? "0.0.0",
-            FirecrackerPresent = Shell.BinaryExists("/usr/local/bin/firecracker"),
-            JailerPresent = Shell.BinaryExists("/usr/local/bin/jailer"),
+            FirecrackerPresent = FirecrackerBinaries.Exists("firecracker"),
+            JailerPresent = FirecrackerBinaries.Exists("jailer"),
             KvmAccessible = File.Exists("/dev/kvm"),
             CgroupV2 = Directory.Exists("/sys/fs/cgroup/cgroup.controllers")
                        || File.Exists("/sys/fs/cgroup/cgroup.controllers"),

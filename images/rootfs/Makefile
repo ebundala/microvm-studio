@@ -31,6 +31,19 @@ STAGING    := $(BUILD_DIR)/rootfs-staging-$(DISTRO)
 OUT        := $(BUILD_DIR)/rootfs-$(DISTRO).ext4
 DISTROS    := $(notdir $(wildcard distros/*))
 
+# File ownership. An unprivileged `tar -x` makes every file in the image belong
+# to whoever ran the build (uid 1000, say), so /etc/shadow, sudo and setuid
+# binaries inside the VM would be wrong. fakeroot records the ownership tar
+# asks for in a state file, and mkfs.ext4 reads it back from there, so the
+# image gets the real root-owned tree without the build running as root.
+# Running the build as root needs none of this.
+FAKEROOT_STATE := $(BUILD_DIR)/rootfs-staging-$(DISTRO).fakeroot
+ifeq ($(shell id -u),0)
+FAKEROOT :=
+else
+FAKEROOT := fakeroot -i $(FAKEROOT_STATE) -s $(FAKEROOT_STATE)
+endif
+
 .PHONY: all rootfs-all clean
 all: $(OUT)
 
@@ -44,9 +57,11 @@ $(OUT): $(wildcard distros/$(DISTRO)/*) init.go go.mod
 	docker build -f distros/$(DISTRO)/Dockerfile -t $(IMAGE_TAG) .
 
 	@echo ">>> Exporting rootfs to $(STAGING)"
-	@rm -rf $(STAGING) && mkdir -p $(STAGING)
+	@test "$(FAKEROOT)" = "" || command -v fakeroot >/dev/null || { echo "fakeroot is needed to build as a normal user: sudo apt install fakeroot"; exit 1; }
+	@rm -rf $(STAGING) && mkdir -p $(STAGING) && rm -f $(FAKEROOT_STATE) && touch $(FAKEROOT_STATE)
+	-@docker rm -f mvm-rootfs-tmp-$(DISTRO) >/dev/null 2>&1
 	docker create --name mvm-rootfs-tmp-$(DISTRO) $(IMAGE_TAG) >/dev/null
-	docker export mvm-rootfs-tmp-$(DISTRO) | tar -xf - -C $(STAGING)
+	docker export mvm-rootfs-tmp-$(DISTRO) | $(FAKEROOT) tar -xf - -C $(STAGING)
 	docker rm mvm-rootfs-tmp-$(DISTRO) >/dev/null
 
 	@echo ">>> Wiring /sbin/init → mvm-init"
@@ -54,8 +69,7 @@ $(OUT): $(wildcard distros/$(DISTRO)/*) init.go go.mod
 	# Docker image (otherwise BuildKit picks it up as the build-container's init
 	# and runs it on every RUN step). Symlink it as /sbin/init now, after export.
 	# Replace any existing /sbin/init (busybox-static on Alpine, none on Ubuntu).
-	rm -f $(STAGING)/sbin/init
-	ln -sf /usr/local/bin/mvm-init $(STAGING)/sbin/init
+	$(FAKEROOT) sh -c 'rm -f $(STAGING)/sbin/init && ln -sf /usr/local/bin/mvm-init $(STAGING)/sbin/init'
 
 	@if [ "$(origin SIZE_MB)" = "command line" ]; then \
 		size_mb="$(SIZE_MB)"; \
@@ -68,7 +82,7 @@ $(OUT): $(wildcard distros/$(DISTRO)/*) init.go go.mod
 	echo ">>> Building $${size_mb} MiB ext4 image at $(OUT)"; \
 	rm -f $(OUT); \
 	truncate -s "$${size_mb}M" $(OUT); \
-	mkfs.ext4 -F -L mvm-rootfs -d $(STAGING) $(OUT)
+	$(FAKEROOT) mkfs.ext4 -F -L mvm-rootfs -d $(STAGING) $(OUT)
 	# `mkfs.ext4 -d <dir>` (e2fsprogs >= 1.43) populates the FS from a staging dir
 	# without needing root or loopback mount. Fast and reproducible.
 	@echo ">>> Rootfs:  $(OUT)  ($$(du -h $(OUT) | awk '{print $$1}'))"

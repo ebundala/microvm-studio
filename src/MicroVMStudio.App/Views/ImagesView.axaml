@@ -2,113 +2,322 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MicroVMStudio.App.ViewModels"
              xmlns:app="using:MicroVMStudio.App"
+             xmlns:core="using:MicroVMStudio.Core.Orchestration"
              xmlns:models="using:MicroVMStudio.Core.Models"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+             mc:Ignorable="d" d:DesignWidth="1080" d:DesignHeight="900"
              x:Class="MicroVMStudio.App.Views.ImagesView"
              x:DataType="vm:ImagesViewModel">
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20">
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#1F2126" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#8A8F98" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.colhead">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#8A8F98" />
+        </Style>
+    </UserControl.Styles>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12"
-                    VerticalAlignment="Center" Margin="0,0,0,4">
-            <TextBlock Text="Images" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Content="Refresh" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
-        </StackPanel>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,20" Spacing="18" MaxWidth="1200">
 
-        <TextBlock Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center"
-                   FontSize="11" Foreground="#6E7781" TextWrapping="Wrap" MaxWidth="420"
-                   Text="Distros are discovered from images/rootfs/distros/. Drop in a folder with a Dockerfile and it appears here." />
-
-        <Border Grid.Row="1" Background="#1F2126" CornerRadius="6" Padding="14" Margin="0,12">
-            <StackPanel Spacing="12">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock Text="Build" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding Distros}" SelectedItem="{Binding SelectedDistro}"
-                              MinWidth="180" PlaceholderText="No distros found"
-                              IsEnabled="{Binding !Building}" />
-                    <Button Content="Build rootfs" Classes="accent"
-                            Command="{Binding BuildRootfsCommand}" IsEnabled="{Binding !Building}" />
-                    <Button Content="Build kernel"
-                            Command="{Binding BuildKernelCommand}" IsEnabled="{Binding !Building}" />
-                    <Button Content="Cancel" Command="{Binding CancelBuildCommand}"
-                            IsVisible="{Binding Building}" />
-                    <TextBlock Text="building…" Foreground="#BF8B00" VerticalAlignment="Center"
-                               IsVisible="{Binding Building}" />
+            <!-- header -->
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Images" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Classes="hint"
+                               Text="Every VM boots a kernel plus a root filesystem (rootfs). Download ready-made ones, or build your own from a recipe." />
                 </StackPanel>
+                <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}"
+                        VerticalAlignment="Top" />
+            </Grid>
 
-                <Border Background="#111317" CornerRadius="4" Padding="8" MaxHeight="200"
-                        IsVisible="{Binding BuildLog.Count}">
-                    <ScrollViewer>
-                        <ItemsControl ItemsSource="{Binding BuildLog}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontFamily="monospace" FontSize="11"
-                                               Foreground="#C9D1D9" TextWrapping="NoWrap" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Border>
-            </StackPanel>
-        </Border>
+            <!-- messages -->
+            <Border Background="#5A1A1A" Padding="12,8" CornerRadius="6"
+                    IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
+            </Border>
+            <Border Background="#123A30" Padding="12,8" CornerRadius="6"
+                    IsVisible="{Binding Notice, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding Notice}" Foreground="#C8F5E9" TextWrapping="Wrap" />
+            </Border>
 
-        <Border Grid.Row="2" Background="#1F2126" CornerRadius="6">
-            <Grid RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" Margin="14,10" ColumnDefinitions="2*,90,110,90,*,160,90">
-                    <TextBlock Text="NAME" FontSize="11" Foreground="#8A8F98" />
-                    <TextBlock Grid.Column="1" Text="KIND" FontSize="11" Foreground="#8A8F98" />
-                    <TextBlock Grid.Column="2" Text="DIGEST" FontSize="11" Foreground="#8A8F98" />
-                    <TextBlock Grid.Column="3" Text="SIZE" FontSize="11" Foreground="#8A8F98" />
-                    <TextBlock Grid.Column="4" Text="DISTRO" FontSize="11" Foreground="#8A8F98" />
-                    <TextBlock Grid.Column="5" Text="BUILT" FontSize="11" Foreground="#8A8F98" />
+            <!-- getting started -->
+            <Border Classes="card" BorderBrush="#14B8A6" BorderThickness="1"
+                    IsVisible="{Binding ShowGettingStarted}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                    <Image Source="/Assets/microvm-studio.png" Width="48" Height="48" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Classes="section" Text="Get started in one click" />
+                        <TextBlock Classes="hint" Text="{Binding GettingStartedText}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="accent" Content="Download what I need"
+                            Command="{Binding QuickStartCommand}" IsEnabled="{Binding !Building}"
+                            VerticalAlignment="Center" />
                 </Grid>
+            </Border>
 
-                <ScrollViewer Grid.Row="1">
-                    <ItemsControl ItemsSource="{Binding Images}">
+            <!-- job progress -->
+            <Border Classes="card" IsVisible="{Binding HasJob}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="section" Text="{Binding JobTitle}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding JobElapsed}" FontFamily="monospace"
+                                   Foreground="#8A8F98" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelBuildCommand}"
+                                IsVisible="{Binding Building}" />
+                        <Button Grid.Column="3" Content="Close" Command="{Binding DismissJobCommand}"
+                                IsVisible="{Binding !Building}" />
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding Stages}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ImageRowViewModel">
-                                <Border BorderBrush="#2A2D33" BorderThickness="0,1,0,0" Padding="14,8">
-                                    <Grid ColumnDefinitions="2*,90,110,90,*,160,90" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Kind}"
+                            <DataTemplate x:DataType="vm:StageViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,22,6">
+                                    <TextBlock Text="{Binding Glyph}" Foreground="{Binding Brush}"
+                                               FontWeight="Bold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Title}" Foreground="{Binding TitleBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <ProgressBar Value="{Binding JobPercent}" Maximum="100" Height="6"
+                                 IsVisible="{Binding JobHasPercent}" />
+                    <ProgressBar IsIndeterminate="True" Height="6">
+                        <ProgressBar.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="Building" />
+                                <Binding Path="!JobHasPercent" />
+                            </MultiBinding>
+                        </ProgressBar.IsVisible>
+                    </ProgressBar>
+
+                    <Button Content="{Binding ShowLog, Converter={x:Static app:Converters.LogToggleLabel}}"
+                            Command="{Binding ToggleLogCommand}" Padding="8,4" FontSize="12" />
+                    <Border Background="#111317" CornerRadius="4" Padding="8" Height="240"
+                            IsVisible="{Binding ShowLog}">
+                        <ScrollViewer x:Name="LogScroller">
+                            <SelectableTextBlock Text="{Binding LogText}"
+                                                 FontFamily="monospace" FontSize="11"
+                                                 Foreground="#C9D1D9" TextWrapping="NoWrap" />
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ready-made -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="Ready-made images" />
+                <TextBlock Classes="hint"
+                           Text="Published with every MicroVM Studio release and checked against its SHA256SUMS before they are added. No Docker needed." />
+                <Border Classes="card" Padding="0">
+                    <ItemsControl ItemsSource="{Binding Prebuilt}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PrebuiltRowViewModel">
+                                <Border BorderBrush="#2A2D33" BorderThickness="0,0,0,1" Padding="16,10">
+                                    <Grid ColumnDefinitions="*,90,110,150" ColumnSpacing="12">
+                                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding KindLabel}"
                                                    Foreground="#8A8F98" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{Binding ShortDigest}"
-                                                   FontFamily="monospace" FontSize="11"
-                                                   Foreground="#8A8F98" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding Size}"
-                                                   VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="4" Text="{Binding DistroDir}"
-                                                   Foreground="#8A8F98" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="5" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding BuiltAt}" FontSize="12" />
-                                            <TextBlock Text="{Binding UsageLabel}" FontSize="11"
-                                                       Foreground="#6E7781" />
-                                        </StackPanel>
-                                        <Button Grid.Column="6" Content="Delete" HorizontalAlignment="Right"
-                                                IsEnabled="{Binding CanDelete}"
-                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).DeleteCommand}"
+                                        <TextBlock Grid.Column="2" Text="✓ in library" Foreground="#2EA043"
+                                                   VerticalAlignment="Center" IsVisible="{Binding Installed}" />
+                                        <Button Grid.Column="3" Content="{Binding ActionLabel}"
+                                                HorizontalAlignment="Right"
+                                                IsEnabled="{Binding !$parent[ItemsControl].((vm:ImagesViewModel)DataContext).Building}"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).DownloadPrebuiltCommand}"
                                                 CommandParameter="{Binding}" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </ScrollViewer>
-            </Grid>
-        </Border>
+                </Border>
+            </StackPanel>
 
-        <StackPanel Grid.Row="3" Spacing="10" Margin="0,12,0,0">
-            <Border Background="#5A1A1A" Padding="12,8" CornerRadius="4"
-                    IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding Error}" Foreground="White" TextWrapping="Wrap" />
-            </Border>
+            <!-- recipes -->
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="section" Text="Build from a recipe" />
+                        <TextBlock Classes="hint"
+                                   Text="A recipe is a folder with a Dockerfile. Build one as-is, or press Customize to copy it into My recipes and edit it." />
+                    </StackPanel>
+                </Grid>
 
-            <Expander Header="Import an existing image">
-                <StackPanel Spacing="10" Margin="0,8">
-                    <TextBlock FontSize="11" Foreground="#6E7781" TextWrapping="Wrap"
-                               Text="Registers a kernel or rootfs file that was built elsewhere. The file is copied into the studio's image store; the original is left alone." />
+                <!-- build tools check -->
+                <Border Classes="card" Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <TextBlock Text="{Binding PrerequisitesOk, Converter={x:Static app:Converters.PreflightGlyph}}"
+                                       Foreground="{Binding PrerequisitesOk, Converter={x:Static app:Converters.PreflightBrush}}"
+                                       FontWeight="Bold" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding PrerequisitesSummary}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="Check again" Padding="8,4" FontSize="12"
+                                    Command="{Binding CheckPrerequisitesCommand}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Prerequisites}" IsVisible="{Binding !PrerequisitesOk}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="core:BuildPrerequisite">
+                                    <Grid ColumnDefinitions="20,110,*" Margin="0,3">
+                                        <TextBlock Text="{Binding Ok, Converter={x:Static app:Converters.PreflightGlyph}}"
+                                                   Foreground="{Binding Ok, Converter={x:Static app:Converters.PreflightBrush}}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" />
+                                        <StackPanel Grid.Column="2" Spacing="2">
+                                            <TextBlock Text="{Binding Detail}" Foreground="#8A8F98" FontSize="12" />
+                                            <SelectableTextBlock Text="{Binding Fix}" FontFamily="monospace" FontSize="12"
+                                                                 Foreground="#F5C26B"
+                                                                 IsVisible="{Binding Fix, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- customize form -->
+                <Border Classes="card" BorderBrush="#14B8A6" BorderThickness="1"
+                        IsVisible="{Binding CustomizeFrom, Converter={x:Static app:Converters.IsNotNull}}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="section"
+                                   Text="{Binding CustomizeFrom.Title, StringFormat='Customize {0}'}" />
+                        <TextBlock Classes="hint"
+                                   Text="{Binding RecipesFolder, StringFormat='A copy goes to {0}. Its folder opens so you can edit the Dockerfile; press Build when ready.'}" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                            <TextBox Text="{Binding NewRecipeTitle}" PlaceholderText="Name for your recipe" />
+                            <Button Grid.Column="1" Classes="accent" Content="Create copy"
+                                    Command="{Binding ConfirmCustomizeCommand}" />
+                            <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelCustomizeCommand}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Recipes}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RecipeCardViewModel">
+                            <Border Classes="card" Width="330" Margin="0,0,14,14">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="6" MinHeight="170">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.Column="1" Background="{Binding SourceBrush}"
+                                                CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SourceLabel}" FontSize="10"
+                                                       FontWeight="SemiBold" Foreground="White" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Text="{Binding Name}" FontFamily="monospace"
+                                               FontSize="11" Foreground="#6E7781" />
+                                    <TextBlock Grid.Row="2" Classes="hint" Text="{Binding Description}" />
+                                    <TextBlock Grid.Row="3" Text="{Binding Built}" FontSize="11" Foreground="#2EA043"
+                                               IsVisible="{Binding Built, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
+                                    <WrapPanel Grid.Row="4" Orientation="Horizontal">
+                                        <Button Classes="accent" Content="Build" Margin="0,4,6,0"
+                                                IsEnabled="{Binding !$parent[ItemsControl].((vm:ImagesViewModel)DataContext).Building}"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).BuildRecipeCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Customize" Margin="0,4,6,0"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).StartCustomizeCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Edit" Margin="0,4,6,0" IsVisible="{Binding IsUser}"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).OpenDockerfileCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Folder" Margin="0,4,6,0"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).OpenFolderCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Delete" Margin="0,4,6,0" IsVisible="{Binding IsUser}"
+                                                Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).DeleteRecipeCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </WrapPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- library -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="Image library" />
+                <Border Classes="card" Padding="0">
+                    <Grid RowDefinitions="Auto,Auto">
+                        <Grid Grid.Row="0" Margin="16,10" ColumnDefinitions="2*,90,110,90,*,160,90">
+                            <TextBlock Classes="colhead" Text="NAME" />
+                            <TextBlock Grid.Column="1" Classes="colhead" Text="KIND" />
+                            <TextBlock Grid.Column="2" Classes="colhead" Text="DIGEST" />
+                            <TextBlock Grid.Column="3" Classes="colhead" Text="SIZE" />
+                            <TextBlock Grid.Column="4" Classes="colhead" Text="RECIPE" />
+                            <TextBlock Grid.Column="5" Classes="colhead" Text="ADDED" />
+                        </Grid>
+                        <StackPanel Grid.Row="1">
+                            <TextBlock Classes="hint" Margin="16,4,16,14"
+                                       Text="Empty. Download or build an image above."
+                                       IsVisible="{Binding !Images.Count}" />
+                            <ItemsControl ItemsSource="{Binding Images}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ImageRowViewModel">
+                                        <Border BorderBrush="#2A2D33" BorderThickness="0,1,0,0" Padding="16,8">
+                                            <Grid ColumnDefinitions="2*,90,110,90,*,160,90" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Kind}"
+                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding ShortDigest}"
+                                                           FontFamily="monospace" FontSize="11"
+                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Size}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="4" Text="{Binding DistroDir}"
+                                                           Foreground="#8A8F98" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="5" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding BuiltAt}" FontSize="12" />
+                                                    <TextBlock Text="{Binding UsageLabel}" FontSize="11"
+                                                               Foreground="#6E7781" />
+                                                </StackPanel>
+                                                <Button Grid.Column="6" Content="Delete" HorizontalAlignment="Right"
+                                                        IsEnabled="{Binding CanDelete}"
+                                                        Command="{Binding $parent[ItemsControl].((vm:ImagesViewModel)DataContext).DeleteCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- advanced -->
+            <Expander Header="Advanced: import a file, or fetch the kernel with make">
+                <StackPanel Spacing="12" Margin="0,8">
+                    <TextBlock Classes="hint"
+                               Text="Import registers a kernel or rootfs built elsewhere. The file is copied into the image store; the original is left alone." />
                     <Grid ColumnDefinitions="*,12,180,12,140,12,Auto">
                         <TextBox Text="{Binding ImportPath}" PlaceholderText="/path/to/rootfs.ext4" />
                         <TextBox Grid.Column="2" Text="{Binding ImportName}" PlaceholderText="image name" />
@@ -119,8 +328,14 @@
                         </ComboBox>
                         <Button Grid.Column="6" Content="Import" Command="{Binding ImportCommand}" />
                     </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Fetch kernel with make" Command="{Binding BuildKernelCommand}"
+                                IsEnabled="{Binding !Building}" />
+                        <TextBlock Classes="hint" VerticalAlignment="Center"
+                                   Text="Downloads Firecracker's CI kernel straight from its S3 bucket instead of the release." />
+                    </StackPanel>
                 </StackPanel>
             </Expander>
         </StackPanel>
-    </Grid>
+    </ScrollViewer>
 </UserControl>

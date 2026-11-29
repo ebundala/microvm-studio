@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MicroVM Studio
+GenericName=MicroVM Manager
+Comment=Build images and run Firecracker microVMs on your Linux machine
+Exec=microvm-studio
+Icon=microvm-studio
+Terminal=false
+Categories=Development;Emulator;
+Keywords=firecracker;vm;virtual machine;microvm;sandbox;rootfs;
+StartupWMClass=MicroVMStudio

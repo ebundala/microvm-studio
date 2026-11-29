@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# AppImage entry point.
+#   ./MicroVMStudio-x86_64.AppImage                     start the app
+#   ./MicroVMStudio-x86_64.AppImage --install-helper    one-time privileged setup
+#   ./MicroVMStudio-x86_64.AppImage --uninstall-helper
+set -euo pipefail
+HERE="$(dirname "$(readlink -f "$0")")"
+LIB="$HERE/usr/lib/microvm-studio"
+
+elevate() {
+    if command -v pkexec >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+        pkexec "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+case "${1:-}" in
+    --install-helper)
+        # root cannot read inside the AppImage's FUSE mount, so the payload is
+        # copied to a private temp folder first.
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        cp -r "$LIB/system" "$tmp/system"
+        cp "$LIB/install-helper.sh" "$tmp/"
+        chmod 0755 "$tmp" "$tmp/system"
+        elevate "$tmp/install-helper.sh" "$tmp/system"
+        exit $?
+        ;;
+    --uninstall-helper)
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        cp "$LIB/install-helper.sh" "$tmp/"
+        chmod 0755 "$tmp"
+        elevate "$tmp/install-helper.sh" --uninstall
+        exit $?
+        ;;
+esac
+
+exec "$LIB/MicroVMStudio" "$@"

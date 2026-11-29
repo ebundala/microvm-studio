@@ -1,0 +1,5 @@
+{
+  "title": "Alpine Linux",
+  "description": "Small and fast to boot (about 150 MB). Busybox userland with a web shell (ttyd) and a file browser. A good first image.",
+  "prebuilt": "rootfs-alpine.ext4.gz"
+}

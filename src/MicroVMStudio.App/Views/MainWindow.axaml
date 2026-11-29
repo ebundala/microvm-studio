@@ -8,6 +8,7 @@
         x:Class="MicroVMStudio.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Width="1280" Height="800"
+        Icon="/Assets/microvm-studio.ico"
         Title="MicroVM Studio">
 
     <Window.Resources>
@@ -49,8 +50,13 @@
 
         <Border DockPanel.Dock="Left" Width="200" Background="#1C1F24">
             <StackPanel Spacing="2" Margin="0,16">
-                <TextBlock Text="MicroVM Studio"
-                           Margin="16,0,16,20" FontSize="16" FontWeight="Bold" />
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,14,20">
+                    <Image Source="/Assets/microvm-studio.png" Width="30" Height="30" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="MicroVM Studio" FontSize="16" FontWeight="Bold" />
+                        <TextBlock Text="{Binding Version}" FontSize="11" Foreground="#6E7781" />
+                    </StackPanel>
+                </StackPanel>
                 <Button Classes="nav" Content="VMs"
                         Command="{Binding NavigateCommand}" CommandParameter="VMs" />
                 <Button Classes="nav" Content="Images"

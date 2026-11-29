@@ -1,0 +1,5 @@
+{
+  "title": "Ubuntu 24.04",
+  "description": "Familiar apt-based userland for installing tools inside the VM. Web shell (ttyd) and file browser included.",
+  "prebuilt": "rootfs-ubuntu.ext4.gz"
+}

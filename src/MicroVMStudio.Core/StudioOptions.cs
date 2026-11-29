@@ -54,5 +54,23 @@ public sealed class StudioOptions
     public int RestartWindowSeconds { get; set; } = 300;
 
     /// Where the vendored build pipeline lives, relative to the app or absolute.
+    /// Read-only when installed from a package: builds never write into it.
     public string ImagesSourceDir { get; set; } = "images";
+
+    /// The user's own rootfs recipes ("Customize" copies a built-in one here).
+    public string UserRecipesDir { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "microvm-studio", "recipes");
+
+    /// Scratch space for builds: staged Docker contexts and build output.
+    public string BuildCacheDir { get; set; } = Path.Combine(
+        Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } xdg
+            ? xdg
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache"),
+        "microvm-studio");
+
+    /// Release that carries ready-made kernel and rootfs images plus SHA256SUMS,
+    /// so a first VM needs no Docker at all.
+    public string PrebuiltImagesUrl { get; set; } =
+        "https://github.com/ebundala/microvm-studio/releases/latest/download";
 }

@@ -10,3 +10,6 @@ images/build/
 appsettings.Development.local.json
 *.user
 images/rootfs/distros/repo-analysis/
+
+# Release packages (packaging/build-packages.sh)
+dist/

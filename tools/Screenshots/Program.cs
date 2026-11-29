@@ -1,0 +1,152 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using MicroVMStudio.App;
+using MicroVMStudio.App.ViewModels;
+using MicroVMStudio.App.Views;
+using MicroVMStudio.Core;
+using MicroVMStudio.Core.Data;
+using MicroVMStudio.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+
+// Renders the Images page with sample data into PNGs. Uses a throwaway database
+// and recipe folder under /tmp, never starts the privileged helper, and reads the
+// built-in recipes from this checkout's images/ tree.
+var outDir = Path.GetFullPath(args.FirstOrDefault() ?? "docs/screenshots");
+Directory.CreateDirectory(outDir);
+
+var repo = FindRepoRoot();
+var scratch = Directory.CreateTempSubdirectory("mvm-shots-");
+var userRecipes = Path.Combine(scratch.FullName, "recipes");
+var myRecipe = Path.Combine(userRecipes, "python-tools");
+Directory.CreateDirectory(myRecipe);
+File.WriteAllText(Path.Combine(myRecipe, "Dockerfile"), "FROM alpine:3.20\n");
+File.WriteAllText(Path.Combine(myRecipe, "recipe.json"),
+    "{\"title\":\"Python tools\",\"description\":\"Based on Alpine Linux. Adds python3, pip and uv for quick scripts.\"}");
+
+// Only the recipes in git: local, untracked ones stay out of the docs.
+var imagesCopy = Path.Combine(scratch.FullName, "images");
+var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "ls-files images")
+{
+    WorkingDirectory = repo,
+    RedirectStandardOutput = true,
+})!;
+foreach (var file in git.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+{
+    var target = Path.Combine(scratch.FullName, file);
+    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+    File.Copy(Path.Combine(repo, file), target);
+}
+git.WaitForExit();
+
+var host = StudioHost.Build(o =>
+{
+    o.DatabasePath = Path.Combine(scratch.FullName, "studio.db");
+    o.ImagesSourceDir = imagesCopy;
+    o.UserRecipesDir = userRecipes;
+    o.BuildCacheDir = Path.Combine(scratch.FullName, "cache");
+    o.ProxyPort = 47999; // never bound: the host is not started
+});
+await StudioHost.InitializeDatabaseAsync(host);
+
+AppBuilder.Configure<App>()
+    .UseSkia()
+    .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .WithInterFont()
+    .SetupWithoutStarting();
+Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+
+// 1. First run: empty library, the one-click start is front and centre.
+Shot("images-first-run.png", 1180, 1180, _ => Task.CompletedTask);
+
+// 2. A build in progress, with its steps and log.
+Run(() => Seed(host.Services));
+Shot("images-building.png", 1180, 1500, vm =>
+{
+    vm.HasJob = true;
+    vm.Building = true;
+    vm.JobTitle = "Building Python tools";
+    vm.JobElapsed = "1:42";
+    vm.ShowLog = true;
+    string[] stages = ["Prepare", "Docker build", "Export filesystem", "Install init", "Create ext4 image", "Add to library"];
+    for (var i = 0; i < stages.Length; i++)
+    {
+        vm.Stages.Add(new StageViewModel(stages[i]) { State = i < 2 ? StageState.Done : i == 2 ? StageState.Active : StageState.Pending });
+    }
+    vm.LogText = string.Join('\n',
+        ">>> Build context staged at ~/.cache/microvm-studio/context/python-tools",
+        ">>> Building Docker image: mvm-stock-rootfs-python-tools:dev",
+        "#8 [stage-1 3/6] RUN apk add --no-cache python3 py3-pip uv",
+        "#8 DONE 9.4s",
+        "#12 exporting to image",
+        "#12 naming to docker.io/library/mvm-stock-rootfs-python-tools:dev done",
+        ">>> Exporting rootfs to ~/.cache/microvm-studio/out/rootfs-staging-python-tools");
+    return Task.CompletedTask;
+});
+
+Console.WriteLine($"Wrote screenshots to {outDir}");
+scratch.Delete(recursive: true);
+return 0;
+
+void Shot(string file, int width, int height, Func<ImagesViewModel, Task> arrange)
+{
+    var vm = new ImagesViewModel(host.Services);
+    Run(vm.RefreshAsync);
+    Run(() => arrange(vm));
+    var window = new Window
+    {
+        Width = width,
+        Height = height,
+        Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(0x16, 0x18, 0x1C)),
+        Content = new ImagesView { DataContext = vm },
+    };
+    window.Show();
+    Pump();
+    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame rendered");
+    frame.Save(Path.Combine(outDir, file));
+    window.Close();
+    Console.WriteLine(file);
+}
+
+static async Task Seed(IServiceProvider services)
+{
+    using var scope = services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+    db.Images.AddRange(
+        new VmImage { Id = "k", Kind = ImageKind.Kernel, Name = "vmlinux", Digest = "sha256:4b1f0c9e7d2a5f3b8c6e1a9d", PathOnHost = "/x", SizeBytes = 38_357_896, BuiltAt = DateTime.UtcNow.AddDays(-2) },
+        new VmImage { Id = "a", Kind = ImageKind.Rootfs, Name = "alpine", Digest = "sha256:9e3c7b21f0d8a4e6c2b5f1a7", PathOnHost = "/y", DistroDir = "alpine", SizeBytes = 158_334_976, BuiltAt = DateTime.UtcNow.AddDays(-2) });
+    await db.SaveChangesAsync();
+}
+
+// Avalonia owns the main thread's synchronization context once set up, so an
+// await here would wait for a dispatcher nobody runs. Pump it instead.
+static void Run(Func<Task> work)
+{
+    var task = work();
+    var until = DateTime.UtcNow.AddSeconds(30);
+    while (!task.IsCompleted && DateTime.UtcNow < until)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Thread.Sleep(10);
+    }
+    task.GetAwaiter().GetResult();
+}
+
+static void Pump()
+{
+    for (var i = 0; i < 40; i++)
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Thread.Sleep(20);
+    }
+}
+
+static string FindRepoRoot()
+{
+    var dir = AppContext.BaseDirectory;
+    while (dir is not null && !File.Exists(Path.Combine(dir, "MicroVMStudio.slnx"))) dir = Path.GetDirectoryName(dir);
+    return dir ?? throw new InvalidOperationException("Run from inside the repository.");
+}

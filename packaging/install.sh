@@ -42,7 +42,7 @@ warn() { printf '\033[1;33mWARN\033[0m %s\n' "$*" >&2; }
 fail() { printf '\033[1;31mERROR\033[0m %s\n' "$*" >&2; exit 1; }
 
 require_root() {
-    [[ "$(id -u)" -eq 0 ]] || fail "must run as root. Try: sudo $0 $*"
+    [[ "$(id -u)" -eq 0 ]] || fail "must run as root. Try: sudo $0"
 }
 
 # .NET installs to non-system locations on Linux and sudo strips PATH, so the

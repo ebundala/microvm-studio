@@ -40,6 +40,9 @@ public static class Converters
 
     public static readonly IValueConverter IsNotNullOrEmpty =
         new FuncValueConverter<string?, bool>(s => !string.IsNullOrEmpty(s));
+
+    public static readonly IValueConverter LogToggleLabel =
+        new FuncValueConverter<bool, string>(shown => shown ? "Hide log" : "Show log");
 }
 
 /// <summary>Enum values XAML can reference directly; ComboBox needs concrete items.</summary>

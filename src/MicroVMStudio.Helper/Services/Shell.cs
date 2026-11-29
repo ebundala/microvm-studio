@@ -73,6 +73,31 @@ public sealed class Shell(ILogger<Shell> logger)
     public static bool BinaryExists(string path) => File.Exists(path);
 }
 
+/// <summary>
+/// Where firecracker and jailer live. A copy the admin installed in
+/// /usr/local/bin wins; otherwise the copy bundled with the package in
+/// /usr/libexec/microvm-studio is used, so a package install works out of the box.
+/// </summary>
+public static class FirecrackerBinaries
+{
+    private static readonly string[] SearchDirs = ["/usr/local/bin", "/usr/libexec/microvm-studio", "/usr/bin"];
+
+    public static string Firecracker => Find("firecracker");
+    public static string Jailer => Find("jailer");
+
+    public static bool Exists(string name) => SearchDirs.Any(d => File.Exists(Path.Combine(d, name)));
+
+    /// The client names the firecracker path it wants; honour it when it exists
+    /// and fall back to the resolved copy, so the app needs no reconfiguration
+    /// when only the bundled binaries are present.
+    public static string ResolveFirecracker(string? requested) =>
+        !string.IsNullOrEmpty(requested) && File.Exists(requested) ? requested : Firecracker;
+
+    private static string Find(string name) =>
+        SearchDirs.Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists)
+        ?? Path.Combine(SearchDirs[0], name);
+}
+
 public sealed record ShellResult(int ExitCode, string Stdout, string Stderr)
 {
     public bool Succeeded => ExitCode == 0;

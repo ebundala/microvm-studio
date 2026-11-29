@@ -63,6 +63,23 @@ public sealed class HelperSupervisor(
     /// started by a previous session or manually with sudo — this connects to it
     /// instead of starting a second one.
     /// </summary>
+    /// <summary>The one command that installs the helper, for the way this copy was installed.</summary>
+    public static string InstallHint()
+    {
+        // AppImage: its runtime sets APPIMAGE; AppRun knows how to install the
+        // helper from inside the image.
+        if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } appImage)
+        {
+            return $"\"{appImage}\" --install-helper";
+        }
+
+        // Tarball: install-helper.sh ships next to the binary.
+        var script = Path.Combine(AppContext.BaseDirectory, "install-helper.sh");
+        if (File.Exists(script)) return $"sudo \"{script}\"";
+
+        return "sudo ./packaging/install.sh   (from a source checkout)";
+    }
+
     public async Task<bool> EnsureRunningAsync(CancellationToken ct = default)
     {
         if (await TryConnectExistingAsync(ct)) return true;
@@ -70,8 +87,8 @@ public sealed class HelperSupervisor(
         if (!File.Exists(_options.HelperBinaryPath))
         {
             throw new HelperUnavailableException(
-                $"Helper binary not found at {_options.HelperBinaryPath}. "
-                + "Run: sudo ./packaging/install.sh");
+                $"The privileged helper is not installed ({_options.HelperBinaryPath} is missing). "
+                + $"Install it once with:  {InstallHint()}");
         }
 
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build MicroVMStudio.slnx -c Release
+
+      - name: Check packaging files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils shellcheck
+          desktop-file-validate packaging/microvm-studio.desktop
+          shellcheck -S warning packaging/*.sh packaging/AppRun

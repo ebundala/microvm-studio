@@ -45,7 +45,7 @@ public sealed partial class JailerOperations(Shell shell, ILogger<JailerOperatio
         //      CgroupHierarchyMissing even though cgroup v2 is fine on the host.
         var psi = new ProcessStartInfo
         {
-            FileName = "/usr/local/bin/jailer",
+            FileName = FirecrackerBinaries.Jailer,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = false,   // jailer redirects internally post-chroot
@@ -192,7 +192,7 @@ public sealed partial class JailerOperations(Shell shell, ILogger<JailerOperatio
         var args = new List<string>
         {
             "--id", req.VmId,
-            "--exec-file", req.FirecrackerBinaryPath,
+            "--exec-file", FirecrackerBinaries.ResolveFirecracker(req.FirecrackerBinaryPath),
             "--uid", req.Uid.ToString(),
             "--gid", req.Gid.ToString(),
             "--chroot-base-dir", req.ChrootBaseDir,

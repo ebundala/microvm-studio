@@ -1,0 +1,140 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the packages and the ready-made images and
+# publish them together as a GitHub release. The app downloads ready-made images
+# from the latest release and checks them against its SHA256SUMS, so every
+# release carries both.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install packaging tools
+        # clang + zlib1g-dev: NativeAOT for the helper.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev desktop-file-utils
+
+      - name: Build tarball, .deb and AppImage
+        run: packaging/build-packages.sh "${TAG#v}" dist
+
+      - name: Check the packaged app starts
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xzf dist/microvm-studio-linux-x64.tar.gz -C "$RUNNER_TEMP/app"
+          # No display on the runner: the app must get as far as starting its
+          # background host (proxy, database) and then stop at the UI.
+          out=$(timeout 60 "$RUNNER_TEMP/app/microvm-studio/MicroVMStudio" 2>&1 || true)
+          echo "$out" | grep -q "Now listening on" || { echo "$out"; exit 1; }
+          dpkg-deb --info dist/microvm-studio_*_amd64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.AppImage
+
+  images:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot e2fsprogs
+
+      - name: Kernel
+        run: make -C images/kernel BUILD_DIR="$PWD/out"
+
+      - name: Alpine rootfs
+        run: make -C images/rootfs all DISTRO=alpine BUILD_DIR="$PWD/out"
+
+      - name: Ubuntu rootfs
+        run: make -C images/rootfs all DISTRO=ubuntu BUILD_DIR="$PWD/out"
+
+      - name: Check the images
+        run: |
+          for img in out/rootfs-*.ext4; do
+            owner=$(/sbin/debugfs -R "stat /etc/passwd" "$img" 2>/dev/null | grep -o 'User: *[0-9]*' | tr -dc 0-9)
+            [ "$owner" = 0 ] || { echo "$img: /etc/passwd owned by uid $owner, expected root"; exit 1; }
+            /sbin/debugfs -R "stat /usr/local/bin/mvm-init" "$img" 2>/dev/null | grep -q 'Type: regular' \
+              || { echo "$img: no init"; exit 1; }
+          done
+
+      - name: Compress
+        run: |
+          mkdir dist
+          for f in vmlinux.bin rootfs-alpine.ext4 rootfs-ubuntu.ext4; do
+            gzip -9 -n -c "out/$f" > "dist/$f.gz"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: dist/
+
+  release:
+    needs: [packages, images]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${TAG#v}"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          ## Install
+
+          | Format | File | How |
+          |---|---|---|
+          | Debian / Ubuntu | \`microvm-studio_${version}_amd64.deb\` | \`sudo apt install ./microvm-studio_${version}_amd64.deb\` |
+          | Any distro | \`MicroVMStudio-x86_64.AppImage\` | \`chmod +x MicroVMStudio-x86_64.AppImage\`, then once \`./MicroVMStudio-x86_64.AppImage --install-helper\`, then run it |
+          | Any distro | \`microvm-studio-linux-x64.tar.gz\` | extract, run \`sudo ./install-helper.sh\` once, then \`./MicroVMStudio\` |
+
+          Self-contained 64-bit Linux builds: .NET does not need to be installed. Firecracker and jailer are included.
+          You need a CPU with virtualization enabled (\`/dev/kvm\`). Docker is only needed to build your own images.
+
+          ## Ready-made images
+
+          \`vmlinux.bin.gz\`, \`rootfs-alpine.ext4.gz\` and \`rootfs-ubuntu.ext4.gz\` are what the app's
+          **Images → Download** buttons fetch. Checksums for every file are in \`SHA256SUMS\`.
+          NOTES
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "MicroVM Studio $TAG" \
+              --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+          fi

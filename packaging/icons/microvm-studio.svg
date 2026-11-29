@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- MicroVM Studio: a small machine (solid cube) inside a host frame (outlined
+       cube), with a spark for Firecracker. Flat shapes only, so it stays legible
+       down to 16 px. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E2A4A"/>
+      <stop offset="1" stop-color="#0B1020"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset="1" stop-color="#F97316"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+
+  <!-- host: outlined isometric cube -->
+  <g fill="none" stroke="#4A5B8C" stroke-width="14" stroke-linejoin="round">
+    <path d="M256 92 L414 183 L414 365 L256 456 L98 365 L98 183 Z"/>
+    <path d="M98 183 L256 274 L414 183 M256 274 L256 456" stroke-opacity="0.55"/>
+  </g>
+
+  <!-- micro VM: solid cube inside -->
+  <path d="M256 196 L340 244 L256 292 L172 244 Z" fill="#6EE7D8"/>
+  <path d="M172 244 L256 292 L256 388 L172 340 Z" fill="#14B8A6"/>
+  <path d="M340 244 L256 292 L256 388 L340 340 Z" fill="#0F766E"/>
+
+  <!-- spark -->
+  <path d="M404 64 C410 98 418 106 452 112 C418 118 410 126 404 160 C398 126 390 118 356 112 C390 106 398 98 404 64 Z"
+        fill="url(#spark)"/>
+</svg>
