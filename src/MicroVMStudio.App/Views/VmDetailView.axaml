@@ -194,6 +194,79 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Snapshots">
+                <ScrollViewer>
+                    <StackPanel Spacing="10" Margin="0,12">
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                   Text="A snapshot is a copy of this VM's disk and the images it used. Restore one to roll the VM back to that point. Copies only take the space the disk really uses. Deleting the VM deletes its snapshots." />
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding NewSnapshotName}" PlaceholderText="Name (optional), e.g. before upgrading"
+                                     MaxLength="80" IsEnabled="{Binding !SnapshotBusy}" />
+                            <Button Grid.Column="1" Classes="accent" Content="Take snapshot"
+                                    Command="{Binding TakeSnapshotCommand}" IsEnabled="{Binding !SnapshotBusy}" />
+                        </Grid>
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                   Text="{Binding SnapshotRestartNote}" />
+                        <TextBlock Text="{Binding SnapshotProgress}" Foreground="{DynamicResource Mvm.Warning}"
+                                   IsVisible="{Binding SnapshotProgress, Converter={x:Static app:Converters.IsNotNullOrEmpty}}" />
+
+                        <TextBlock Text="No snapshots yet." FontSize="12" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                   IsVisible="{Binding !Snapshots.Count}" />
+
+                        <ItemsControl ItemsSource="{Binding Snapshots}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SnapshotRowViewModel">
+                                    <Border BorderBrush="{DynamicResource Mvm.Divider}" BorderThickness="0,1,0,0" Padding="0,8">
+                                        <StackPanel Spacing="4">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Taken}" FontSize="12"
+                                                               Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                                    <TextBlock Text="{Binding Details}" FontSize="12" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                            VerticalAlignment="Top" IsVisible="{Binding NotConfirming}">
+                                                    <Button Content="Restore…"
+                                                            IsEnabled="{Binding !$parent[ItemsControl].((vm:VmDetailViewModel)DataContext).SnapshotBusy}"
+                                                            Command="{Binding $parent[ItemsControl].((vm:VmDetailViewModel)DataContext).AskRestoreSnapshotCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Delete…"
+                                                            IsEnabled="{Binding !$parent[ItemsControl].((vm:VmDetailViewModel)DataContext).SnapshotBusy}"
+                                                            Command="{Binding $parent[ItemsControl].((vm:VmDetailViewModel)DataContext).AskDeleteSnapshotCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Border Background="{DynamicResource Mvm.WarningBackground}" CornerRadius="4" Padding="10,8"
+                                                    IsVisible="{Binding Confirming}">
+                                                <StackPanel Spacing="8">
+                                                    <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" FontSize="12"
+                                                               Foreground="{DynamicResource Mvm.WarningForeground}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <Button Content="{Binding ConfirmLabel}"
+                                                                Background="{DynamicResource Mvm.ErrorBackground}"
+                                                                Foreground="{DynamicResource Mvm.ErrorForeground}"
+                                                                IsEnabled="{Binding !$parent[ItemsControl].((vm:VmDetailViewModel)DataContext).SnapshotBusy}"
+                                                                Command="{Binding $parent[ItemsControl].((vm:VmDetailViewModel)DataContext).ConfirmSnapshotActionCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Content="Cancel"
+                                                                IsEnabled="{Binding !$parent[ItemsControl].((vm:VmDetailViewModel)DataContext).SnapshotBusy}"
+                                                                Command="{Binding $parent[ItemsControl].((vm:VmDetailViewModel)DataContext).CancelSnapshotActionCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="Services">
                 <ScrollViewer>
                     <StackPanel Spacing="8" Margin="0,12">

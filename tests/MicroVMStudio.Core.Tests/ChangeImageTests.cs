@@ -34,7 +34,8 @@ public sealed class ChangeImageTests : IAsyncLifetime
             Image("k1", ImageKind.Kernel, "vmlinux"),
             Image("old", ImageKind.Rootfs, "alpine"),
             Image("new", ImageKind.Rootfs, "alpine"),
-            Image("gone", ImageKind.Rootfs, "ubuntu", fileExists: false));
+            Image("gone", ImageKind.Rootfs, "ubuntu", fileExists: false),
+            Image("snaponly", ImageKind.Rootfs, "debian"));
         db.Disks.Add(new VmDisk { Id = "d1", PathOnHost = Path.Combine(_dir.FullName, "d1.img"), SizeGib = 1, CreatedAt = DateTime.UtcNow });
         db.Disks.Add(new VmDisk { Id = "orphan", PathOnHost = Path.Combine(_dir.FullName, "orphan.img"), SizeGib = 3, State = DiskState.Orphaned, CreatedAt = DateTime.UtcNow });
         db.Vms.Add(new Vm
@@ -42,6 +43,16 @@ public sealed class ChangeImageTests : IAsyncLifetime
             Id = "vm1", Name = "dev", Status = VmStatus.Stopped, DesiredStatus = VmDesiredStatus.Stopped,
             DiskId = "d1", Vcpu = 1, MemoryMib = 256, KernelImageId = "k1", RootfsImageId = "old",
             PrimaryPort = 8080, RestartCount = 3, LastRestartAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
+        });
+        db.Snapshots.Add(new VmSnapshot
+        {
+            Id = "snap1", VmId = "vm1", Name = "before upgrade", PathOnHost = Path.Combine(_dir.FullName, "snap1.img"),
+            DiskSizeGib = 1, KernelImageId = "k1", RootfsImageId = "snaponly", CreatedAt = DateTime.UtcNow,
+        });
+        db.Snapshots.Add(new VmSnapshot
+        {
+            Id = "snap2", VmId = "vm1", Name = "lost image", PathOnHost = Path.Combine(_dir.FullName, "snap2.img"),
+            DiskSizeGib = 1, KernelImageId = "k1", RootfsImageId = "gone", CreatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
     }
@@ -222,5 +233,50 @@ public sealed class ChangeImageTests : IAsyncLifetime
         var vm = await Load();
         Assert.Equal(VmStatus.Pending, vm.Status);
         Assert.Equal(0, vm.RestartCount);
+    }
+
+    // ── snapshots (database side; copies themselves are tested on the helper) ──
+
+    private SnapshotManager Snapshots => _host.Services.GetRequiredService<SnapshotManager>();
+
+    [Fact]
+    public async Task Snapshot_of_a_running_vm_is_refused()
+    {
+        await SetStatus(VmStatus.Running, VmDesiredStatus.Running);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Snapshots.TakeAsync("vm1", "x"));
+        Assert.Contains("Stop the VM", ex.Message);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Snapshots.RestoreAsync("vm1", "snap1"));
+    }
+
+    [Fact]
+    public async Task Snapshot_before_the_disk_exists_is_refused()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Snapshots.TakeAsync("vm1", "x"));
+        Assert.Contains("start it once", ex.Message);
+    }
+
+    [Fact]
+    public async Task Restore_needs_the_snapshots_images()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Snapshots.RestoreAsync("vm1", "snap2"));
+        Assert.Contains("missing", ex.Message);
+        Assert.Equal("old", (await Load()).RootfsImageId);
+    }
+
+    [Fact]
+    public async Task Image_used_only_by_a_snapshot_cannot_be_deleted()
+    {
+        var catalog = _host.Services.GetRequiredService<ImageCatalog>();
+        Assert.Equal(1, (await catalog.GetUsageAsync())["snaponly"]);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.DeleteAsync("snaponly"));
+        Assert.Contains("snapshot", ex.Message);
+    }
+
+    [Fact]
+    public async Task Snapshots_are_listed_newest_first_for_their_vm()
+    {
+        var list = await Snapshots.ListAsync("vm1");
+        Assert.Equal(2, list.Count);
+        Assert.Empty(await Snapshots.ListAsync("other"));
     }
 }

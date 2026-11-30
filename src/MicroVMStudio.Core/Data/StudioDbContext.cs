@@ -13,6 +13,7 @@ public class StudioDbContext(DbContextOptions<StudioDbContext> options) : DbCont
     public DbSet<VmEvent> Events => Set<VmEvent>();
     public DbSet<IpAllocation> IpAllocations => Set<IpAllocation>();
     public DbSet<HostSetting> HostSettings => Set<HostSetting>();
+    public DbSet<VmSnapshot> Snapshots => Set<VmSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -87,5 +88,13 @@ public class StudioDbContext(DbContextOptions<StudioDbContext> options) : DbCont
         });
 
         b.Entity<HostSetting>(e => e.HasKey(x => x.Key));
+
+        b.Entity<VmSnapshot>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.VmId, x.CreatedAt });
+            // Rows go with their VM; the files are removed by the delete teardown.
+            e.HasOne(x => x.Vm).WithMany().HasForeignKey(x => x.VmId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

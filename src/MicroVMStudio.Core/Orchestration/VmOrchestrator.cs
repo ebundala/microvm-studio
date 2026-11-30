@@ -246,6 +246,19 @@ public sealed class VmOrchestrator(
             VmId = vmId,
         }, cancellationToken: ct).ResponseAsync, "DeleteJailerChroot", vmId);
 
+        // Snapshots belong to the VM: their rows go with it (cascade), so their
+        // files have to go first or they would be left with no record.
+        var snapshotFiles = await writer.WriteAsync(async (db, c) => await db.Snapshots.AsNoTracking()
+            .Where(s => s.VmId == vmId).Select(s => s.PathOnHost).ToListAsync(c), ct);
+        foreach (var file in snapshotFiles)
+        {
+            await TryHelperAsync(() => helper.Client.DeleteDiskSnapshotAsync(new DeleteDiskSnapshotRequest
+            {
+                TraceId = traceId,
+                SnapshotPath = file,
+            }, cancellationToken: ct).ResponseAsync, "DeleteDiskSnapshot", vmId);
+        }
+
         var purgeDisk = vm.PurgeDiskOnDelete == true;
         if (purgeDisk)
         {

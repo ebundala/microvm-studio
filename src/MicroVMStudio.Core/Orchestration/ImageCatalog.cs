@@ -62,8 +62,14 @@ public sealed class ImageCatalog(
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
+        // A snapshot restores the images it was taken with, so they count too.
+        var snapKernels = await db.Snapshots.AsNoTracking()
+            .GroupBy(s => s.KernelImageId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var snapRootfs = await db.Snapshots.AsNoTracking()
+            .GroupBy(s => s.RootfsImageId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync(ct);
+
         var usage = new Dictionary<string, int>();
-        foreach (var row in kernels.Concat(rootfs))
+        foreach (var row in kernels.Concat(rootfs).Concat(snapKernels).Concat(snapRootfs))
         {
             usage[row.Id] = usage.GetValueOrDefault(row.Id) + row.Count;
         }
@@ -312,7 +318,7 @@ public sealed class ImageCatalog(
         if (usage.TryGetValue(imageId, out var count) && count > 0)
         {
             throw new InvalidOperationException(
-                $"{count} VM(s) still use this image. Delete them first.");
+                $"{count} VM(s) or snapshot(s) still use this image. Delete them first.");
         }
 
         var path = await writer.WriteAsync(async (db, c) =>

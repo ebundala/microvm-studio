@@ -82,3 +82,23 @@ public class HostSetting
     public string Key { get; set; } = null!;
     public string Value { get; set; } = null!;
 }
+
+/// <summary>
+/// A point-in-time copy of a VM's data disk, with the kernel and rootfs the
+/// VM used then. Restoring puts all three back. The copy is a sparse file under
+/// &lt;BaseDir&gt;/snapshots, so it takes the disk's used space, not its size.
+/// </summary>
+public class VmSnapshot
+{
+    public string Id { get; set; } = null!;
+    public string VmId { get; set; } = null!;
+    public string Name { get; set; } = null!;
+    public string PathOnHost { get; set; } = null!;
+    public int DiskSizeGib { get; set; }
+    public long UsedBytes { get; set; }
+    public string KernelImageId { get; set; } = null!;
+    public string RootfsImageId { get; set; } = null!;
+    public DateTime CreatedAt { get; set; }
+
+    public virtual Vm Vm { get; set; } = null!;
+}

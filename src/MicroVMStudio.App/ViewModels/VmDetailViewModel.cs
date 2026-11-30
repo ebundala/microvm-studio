@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
@@ -26,6 +27,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     private readonly VmLogHub _logs;
     private readonly VmReconciler _reconciler;
     private readonly ImageCatalog _catalog;
+    private readonly SnapshotManager _snapshots;
     private readonly StudioOptions _options;
     private readonly string _vmId;
 
@@ -82,6 +84,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         _logs = services.GetRequiredService<VmLogHub>();
         _options = services.GetRequiredService<IOptions<StudioOptions>>().Value;
         _catalog = services.GetRequiredService<ImageCatalog>();
+        _snapshots = services.GetRequiredService<SnapshotManager>();
 
         _lineHandler = (id, line) =>
         {
@@ -128,6 +131,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
             Replace(Events, await _manager.GetEventsAsync(_vmId, 50));
             RefreshServices();
             await RefreshImageNamesAsync();
+            await RefreshSnapshotsAsync();
 
             OnPropertyChanged(nameof(ShellUrl));
             Error = null;
@@ -350,6 +354,97 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ── snapshots ───────────────────────────────────────────────────────────
+
+    [ObservableProperty] public partial string NewSnapshotName { get; set; } = "";
+    [ObservableProperty] public partial bool SnapshotBusy { get; set; }
+    [ObservableProperty] public partial string? SnapshotProgress { get; set; }
+
+    public ObservableCollection<SnapshotRowViewModel> Snapshots { get; } = [];
+
+    public string SnapshotRestartNote => Vm is not null && !VmManager.IsHalted(Vm)
+        ? "The VM is running: it is stopped while the snapshot is taken or restored, then started again."
+        : "The VM is stopped, so snapshots are taken and restored straight away.";
+
+    private async Task RefreshSnapshotsAsync()
+    {
+        var images = (await _catalog.ListAsync()).ToDictionary(i => i.Id, i => i.Name);
+        Replace(Snapshots, (await _snapshots.ListAsync(_vmId))
+            .Select(s => new SnapshotRowViewModel(s,
+                images.GetValueOrDefault(s.RootfsImageId, "(deleted image)"),
+                images.GetValueOrDefault(s.KernelImageId, "(deleted image)")))
+            .ToList());
+    }
+
+    [RelayCommand]
+    private async Task TakeSnapshotAsync()
+    {
+        if (SnapshotBusy) return;
+        SnapshotBusy = true;
+        try
+        {
+            var name = NewSnapshotName;
+            if (await WhileStoppedAsync(p => SnapshotProgress = p, "Copying the disk…",
+                    () => _snapshots.TakeAsync(_vmId, name)))
+            {
+                NewSnapshotName = "";
+            }
+        }
+        finally
+        {
+            SnapshotBusy = false;
+            SnapshotProgress = null;
+        }
+    }
+
+    [RelayCommand]
+    private void AskRestoreSnapshot(SnapshotRowViewModel row) => Ask(row, SnapshotAction.Restore);
+
+    [RelayCommand]
+    private void AskDeleteSnapshot(SnapshotRowViewModel row) => Ask(row, SnapshotAction.Delete);
+
+    [RelayCommand]
+    private void CancelSnapshotAction(SnapshotRowViewModel row) => row.Pending = SnapshotAction.None;
+
+    private void Ask(SnapshotRowViewModel row, SnapshotAction action)
+    {
+        foreach (var other in Snapshots) other.Pending = SnapshotAction.None;
+        row.Pending = action;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmSnapshotActionAsync(SnapshotRowViewModel row)
+    {
+        if (SnapshotBusy) return;
+        SnapshotBusy = true;
+        try
+        {
+            if (row.Pending == SnapshotAction.Restore)
+            {
+                await WhileStoppedAsync(p => SnapshotProgress = p, $"Restoring \u201c{row.Name}\u201d…",
+                    () => _snapshots.RestoreAsync(_vmId, row.Id));
+            }
+            else if (row.Pending == SnapshotAction.Delete)
+            {
+                SnapshotProgress = "Deleting…";
+                try
+                {
+                    await _snapshots.DeleteAsync(row.Id);
+                    await RefreshAsync();
+                }
+                catch (Exception ex)
+                {
+                    Error = ex is Grpc.Core.RpcException rpc ? rpc.Status.Detail : ex.Message;
+                }
+            }
+        }
+        finally
+        {
+            SnapshotBusy = false;
+            SnapshotProgress = null;
+        }
+    }
+
     // ── disk size ───────────────────────────────────────────────────────────
 
     [ObservableProperty] public partial bool ResizingDisk { get; set; }
@@ -368,6 +463,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(MinDiskSizeGib));
         OnPropertyChanged(nameof(ImageChangeRestartNote));
         OnPropertyChanged(nameof(DiskResizeRestartNote));
+        OnPropertyChanged(nameof(SnapshotRestartNote));
     }
 
     [RelayCommand]
@@ -488,3 +584,39 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
 }
 
 public sealed record ServiceLinkViewModel(string Label, int Port, string Url, bool Available);
+
+public enum SnapshotAction { None, Restore, Delete }
+
+public partial class SnapshotRowViewModel(VmSnapshot snapshot, string rootfsName, string kernelName) : ObservableObject
+{
+    public string Id { get; } = snapshot.Id;
+    public string Name { get; } = snapshot.Name;
+    public string Taken { get; } = snapshot.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    public string Details { get; } =
+        $"{rootfsName} · {kernelName} · {snapshot.DiskSizeGib} GiB disk · {FormatBytes(snapshot.UsedBytes)} used on the host";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Confirming), nameof(NotConfirming), nameof(Warning), nameof(ConfirmLabel))]
+    public partial SnapshotAction Pending { get; set; }
+
+    public bool Confirming => Pending != SnapshotAction.None;
+    public bool NotConfirming => !Confirming;
+
+    public string ConfirmLabel => Pending == SnapshotAction.Restore ? "Restore" : "Delete snapshot";
+
+    public string Warning => Pending switch
+    {
+        SnapshotAction.Restore =>
+            $"Replaces this VM's disk with the copy from {Taken}, and its images with {rootfsName} and {kernelName}. "
+            + "Everything written since is lost. Take a snapshot first to keep it.",
+        SnapshotAction.Delete => "Deletes this snapshot's copy of the disk. This cannot be undone.",
+        _ => "",
+    };
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.#} GiB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.#} MiB",
+        _ => $"{bytes / 1024.0:0.#} KiB",
+    };
+}

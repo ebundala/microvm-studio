@@ -31,6 +31,7 @@ builder.Services.AddSingleton<JailerOperations>();
 builder.Services.AddSingleton<FirecrackerApiProxy>();
 builder.Services.AddSingleton<ImageOperations>();
 builder.Services.AddSingleton<ClientLeases>();
+builder.Services.AddSingleton<SnapshotOperations>();
 builder.Services.AddHostedService<HostNetworkingInitializer>();
 
 var app = builder.Build();

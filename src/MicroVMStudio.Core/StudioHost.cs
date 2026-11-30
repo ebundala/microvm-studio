@@ -67,6 +67,7 @@ public static class StudioHost
         builder.Services.AddSingleton<HostAdoptionService>();
         builder.Services.AddSingleton<VmManager>();
         builder.Services.AddSingleton<ImageCatalog>();
+        builder.Services.AddSingleton<SnapshotManager>();
 
         builder.Services.AddSingleton<VmRoutingTable>();
         builder.Services.AddSingleton<VmServiceRegistry>();
@@ -90,11 +91,46 @@ public static class StudioHost
     /// database that ships with the app, and EnsureCreated keeps first-run
     /// working with no migration bundle to deploy.
     /// </summary>
+    /// <summary>
+    /// EnsureCreated only acts on a database that does not exist yet, so a
+    /// database from an older version never gains tables added since. Running
+    /// the model's own create script with IF NOT EXISTS adds any missing table
+    /// and index and leaves existing ones alone. Additive changes only: a new
+    /// column on an existing table still needs explicit handling.
+    /// </summary>
+    internal static async Task AddMissingTablesAsync(StudioDbContext db, CancellationToken ct)
+    {
+        var script = db.Database.GenerateCreateScript();
+        foreach (var raw in script.Split(';'))
+        {
+            var sql = raw.Trim();
+            if (sql.Length == 0) continue;
+            if (sql.StartsWith("CREATE TABLE ", StringComparison.Ordinal))
+            {
+                sql = "CREATE TABLE IF NOT EXISTS " + sql["CREATE TABLE ".Length..];
+            }
+            else if (sql.StartsWith("CREATE UNIQUE INDEX ", StringComparison.Ordinal))
+            {
+                sql = "CREATE UNIQUE INDEX IF NOT EXISTS " + sql["CREATE UNIQUE INDEX ".Length..];
+            }
+            else if (sql.StartsWith("CREATE INDEX ", StringComparison.Ordinal))
+            {
+                sql = "CREATE INDEX IF NOT EXISTS " + sql["CREATE INDEX ".Length..];
+            }
+            else
+            {
+                continue;
+            }
+            await db.Database.ExecuteSqlRawAsync(sql, ct);
+        }
+    }
+
     public static async Task InitializeDatabaseAsync(WebApplication app, CancellationToken ct = default)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
         await db.Database.EnsureCreatedAsync(ct);
+        await AddMissingTablesAsync(db, ct);
 
         // WAL is a persistent property of the file, so this only does work once —
         // but it must happen before any concurrent reader appears, or readers

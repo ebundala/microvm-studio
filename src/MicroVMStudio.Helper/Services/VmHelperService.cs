@@ -16,6 +16,7 @@ public sealed class VmHelperService(
     FirecrackerApiProxy fcApi,
     ImageOperations images,
     ClientLeases leases,
+    SnapshotOperations snapshots,
     IHostApplicationLifetime lifetime,
     ILogger<VmHelperService> logger) : VmHelper.VmHelperBase
 {
@@ -143,6 +144,22 @@ public sealed class VmHelperService(
     public override Task<ResizeDiskImageResponse> ResizeDiskImage(
         ResizeDiskImageRequest request, ServerCallContext context) =>
         Guard(() => disks.ResizeDiskImageAsync(request, context.CancellationToken), request.TraceId);
+
+    public override Task<DiskSnapshotResponse> CreateDiskSnapshot(
+        DiskSnapshotRequest request, ServerCallContext context) =>
+        Guard(() => snapshots.CreateAsync(request, context.CancellationToken), request.TraceId);
+
+    public override Task<DiskSnapshotResponse> RestoreDiskSnapshot(
+        DiskSnapshotRequest request, ServerCallContext context) =>
+        Guard(() => snapshots.RestoreAsync(request, context.CancellationToken), request.TraceId);
+
+    public override async Task<Empty> DeleteDiskSnapshot(
+        DeleteDiskSnapshotRequest request, ServerCallContext context) =>
+        await Guard(async () =>
+        {
+            await snapshots.DeleteAsync(request, context.CancellationToken);
+            return new Empty();
+        }, request.TraceId);
 
     public override Task<ListDiskFilesResponse> ListDiskFiles(
         ListDiskFilesRequest request, ServerCallContext context) =>

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MicroVMStudio.App;
 using MicroVMStudio.App.ViewModels;
 using MicroVMStudio.App.Views;
@@ -11,6 +12,16 @@ using MicroVMStudio.Core.Data;
 using MicroVMStudio.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+// Maintenance check: SHOT_DB_UPGRADE=<path> opens that database through the
+// normal start-up path (adds missing tables) and exits.
+if (Environment.GetEnvironmentVariable("SHOT_DB_UPGRADE") is { Length: > 0 } upgradePath)
+{
+    var up = StudioHost.Build(o => { o.DatabasePath = upgradePath; o.ProxyPort = 47997; });
+    await StudioHost.InitializeDatabaseAsync(up);
+    Console.WriteLine("upgraded " + upgradePath);
+    return 0;
+}
 
 // Renders the Images page with sample data into PNGs. Uses a throwaway database
 // and recipe folder under /tmp, never starts the privileged helper, and reads the
@@ -168,6 +179,31 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         Run(() => detail.StartChangeImageCommand.ExecuteAsync(null));
         detail.NewRootfs = detail.RootfsChoices.First(i => i.Name == "ubuntu");
         ShotView($"audit-change-image-{suffix}.png", 560, 900, new VmDetailView { DataContext = detail });
+
+        if (suffix == "light")
+        {
+            Run(async () =>
+            {
+                using var scope = host.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+                if (await db.Snapshots.AnyAsync()) return;
+                db.Snapshots.Add(new VmSnapshot { Id = "s1", VmId = "vm-audit", Name = "Before upgrading Python", PathOnHost = "/x/s1.img", DiskSizeGib = 5, UsedBytes = 412_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddHours(-3) });
+                db.Snapshots.Add(new VmSnapshot { Id = "s2", VmId = "vm-audit", Name = "Snapshot 2026-11-28 09:12", PathOnHost = "/x/s2.img", DiskSizeGib = 5, UsedBytes = 138_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddDays(-2) });
+                await db.SaveChangesAsync();
+            });
+        }
+        var snaps = new VmDetailViewModel(host.Services, "vm-audit");
+        Run(snaps.RefreshAsync);
+        snaps.Snapshots[0].Pending = SnapshotAction.Restore;
+        var snapsView = new VmDetailView { DataContext = snaps };
+        var snapWindow = new Window { Width = 560, Height = 760, Content = snapsView };
+        snapWindow.Show();
+        Pump();
+        snapsView.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 1;
+        Pump();
+        using (var frame = snapWindow.CaptureRenderedFrame()!) frame.Save(Path.Combine(outDir, $"audit-snapshots-{suffix}.png"));
+        snapWindow.Close();
+        Console.WriteLine($"audit-snapshots-{suffix}.png");
 
         var resize = new VmDetailViewModel(host.Services, "vm-audit");
         Run(resize.RefreshAsync);

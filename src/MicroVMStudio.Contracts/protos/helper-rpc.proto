@@ -42,6 +42,10 @@ service VmHelper {
   rpc CreateDiskImage (CreateDiskImageRequest) returns (Empty);
   rpc LinkDiskIntoChroot (LinkDiskIntoChrootRequest) returns (Empty);
   rpc DeleteDiskImage (DeleteDiskImageRequest) returns (Empty);
+  // Disk snapshots: sparse copies of a stopped VM's disk under <BaseDir>/snapshots.
+  rpc CreateDiskSnapshot (DiskSnapshotRequest) returns (DiskSnapshotResponse);
+  rpc RestoreDiskSnapshot (DiskSnapshotRequest) returns (DiskSnapshotResponse);
+  rpc DeleteDiskSnapshot (DeleteDiskSnapshotRequest) returns (Empty);
   // Grows a disk file and the ext4 filesystem on it. The VM must be stopped.
   rpc ResizeDiskImage (ResizeDiskImageRequest) returns (ResizeDiskImageResponse);
   // Diagnostic: the DB row for a disk is hard-deleted even when DeleteDiskImage
@@ -323,4 +327,21 @@ message AttachEvent {
 
 message DetachRequest {
   string client_id = 1;
+}
+
+// ── Disk snapshots ──
+message DiskSnapshotRequest {
+  string trace_id = 1;
+  string disk_path = 2;       // a .img file directly in the disks directory
+  string snapshot_path = 3;   // a .img file directly in the snapshots directory
+}
+
+message DiskSnapshotResponse {
+  int64 used_bytes = 1;       // real space the copy takes on the host
+  int64 size_bytes = 2;       // logical size
+}
+
+message DeleteDiskSnapshotRequest {
+  string trace_id = 1;
+  string snapshot_path = 2;
 }
