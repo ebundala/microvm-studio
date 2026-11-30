@@ -34,6 +34,8 @@ service VmHelper {
   rpc CreateDiskImage (CreateDiskImageRequest) returns (Empty);
   rpc LinkDiskIntoChroot (LinkDiskIntoChrootRequest) returns (Empty);
   rpc DeleteDiskImage (DeleteDiskImageRequest) returns (Empty);
+  // Grows a disk file and the ext4 filesystem on it. The VM must be stopped.
+  rpc ResizeDiskImage (ResizeDiskImageRequest) returns (ResizeDiskImageResponse);
   // Diagnostic: the DB row for a disk is hard-deleted even when DeleteDiskImage
   // failed, so orphan files can only be found by scanning the host and diffing
   // against live VmDisk.PathOnHost values.
@@ -149,6 +151,18 @@ message LinkDiskIntoChrootRequest {
   string chroot_root_path = 4;   // <chroot_base>/firecracker/<vm-id>/root
   bool use_bind_mount = 5;       // false = hard link (kernel/rootfs are shared inodes)
   string target_name = 6;        // "rootfs.img" | "vmlinux.bin" | "data.img"
+}
+
+message ResizeDiskImageRequest {
+  string trace_id = 1;
+  string disk_id = 2;
+  string path_on_host = 3;   // must be a .img file directly in the disks directory
+  int32 new_size_gib = 4;    // larger than the current size; disks never shrink
+}
+
+message ResizeDiskImageResponse {
+  int64 size_bytes = 1;
+  string fsck_output = 2;    // what e2fsck repaired, if anything
 }
 
 message DeleteDiskImageRequest {

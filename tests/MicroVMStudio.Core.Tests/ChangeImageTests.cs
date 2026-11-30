@@ -128,4 +128,39 @@ public sealed class ChangeImageTests : IAsyncLifetime
             () => Manager.ChangeImagesAsync("vm1", "k1", "k1", cleanDisk: false));
         Assert.Equal("old", (await Load()).RootfsImageId);
     }
+
+    // ── disk size (the disk file does not exist yet here, so no helper call) ──
+
+    private async Task<int> DiskSize()
+    {
+        using var scope = _host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        return (await db.Disks.AsNoTracking().SingleAsync(d => d.Id == "d1")).SizeGib;
+    }
+
+    [Fact]
+    public async Task Stopped_vm_disk_not_created_yet_gets_new_recorded_size()
+    {
+        await Manager.ResizeDiskAsync("vm1", 8);
+        Assert.Equal(8, await DiskSize());
+        var resized = Assert.Single(await Manager.GetEventsAsync("vm1", 10), e => e.EventType == "disk_resized");
+        Assert.Contains("\"to_gib\":8", resized.PayloadJson);
+    }
+
+    [Fact]
+    public async Task Disk_never_shrinks()
+    {
+        await Manager.ResizeDiskAsync("vm1", 4);
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => Manager.ResizeDiskAsync("vm1", 2));
+        Assert.Contains("only grow", ex.Message);
+        Assert.Equal(4, await DiskSize());
+    }
+
+    [Fact]
+    public async Task Running_vm_disk_is_not_resized()
+    {
+        await SetStatus(VmStatus.Running, VmDesiredStatus.Running);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manager.ResizeDiskAsync("vm1", 8));
+        Assert.Equal(1, await DiskSize());
+    }
 }

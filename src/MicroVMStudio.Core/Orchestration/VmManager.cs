@@ -304,6 +304,67 @@ public sealed partial class VmManager(
         }
     }
 
+    // ── Disk size ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Grows a stopped VM's data disk. The helper enlarges the sparse file and
+    /// the ext4 filesystem on it; files on the disk are kept. Disks never
+    /// shrink. A disk whose file does not exist yet (a clean disk not booted
+    /// since) only has its recorded size changed: the next boot creates it at
+    /// that size.
+    /// </summary>
+    public async Task ResizeDiskAsync(string vmId, int newSizeGib, CancellationToken ct = default)
+    {
+        if (newSizeGib is < 1 or > 1024) throw new ArgumentException("Disk size must be between 1 and 1024 GiB.");
+
+        var (diskId, path, oldSize) = await writer.WriteAsync(async (db, c) =>
+        {
+            var vm = await db.Vms.Include(v => v.Disk).FirstOrDefaultAsync(v => v.Id == vmId, c)
+                ?? throw new InvalidOperationException("This VM no longer exists.");
+            if (!IsHalted(vm))
+            {
+                throw new InvalidOperationException($"Stop the VM before resizing its disk (it is {vm.Status}).");
+            }
+            if (newSizeGib < vm.Disk.SizeGib)
+            {
+                throw new ArgumentException($"Disks can only grow. This one is {vm.Disk.SizeGib} GiB.");
+            }
+            return (vm.Disk.Id, vm.Disk.PathOnHost, vm.Disk.SizeGib);
+        }, ct);
+
+        if (newSizeGib == oldSize) return;
+
+        if (File.Exists(path))
+        {
+            await helper.Client.ResizeDiskImageAsync(new Mvm.Helper.V1.ResizeDiskImageRequest
+            {
+                TraceId = Guid.NewGuid().ToString("N")[..12],
+                DiskId = diskId,
+                PathOnHost = path,
+                NewSizeGib = newSizeGib,
+            }, cancellationToken: ct);
+        }
+
+        await writer.WriteAsync(async (db, c) =>
+        {
+            var disk = await db.Disks.FirstAsync(d => d.Id == diskId, c);
+            disk.SizeGib = newSizeGib;
+            var vm = await db.Vms.FirstAsync(v => v.Id == vmId, c);
+            vm.UpdatedAt = DateTime.UtcNow;
+            db.Events.Add(new VmEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                VmId = vmId,
+                EventType = "disk_resized",
+                PrevStatus = vm.Status,
+                NewStatus = vm.Status,
+                PayloadJson = System.Text.Json.JsonSerializer.Serialize(new { from_gib = oldSize, to_gib = newSizeGib }),
+                OccurredAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(c);
+        }, ct);
+    }
+
     // ── Secrets ─────────────────────────────────────────────────────────────
 
     /// <summary>Keys only. Values are never read back into the UI once written.</summary>

@@ -92,6 +92,10 @@ public sealed class VmHelperService(
             return new Empty();
         }, request.TraceId);
 
+    public override Task<ResizeDiskImageResponse> ResizeDiskImage(
+        ResizeDiskImageRequest request, ServerCallContext context) =>
+        Guard(() => disks.ResizeDiskImageAsync(request, context.CancellationToken), request.TraceId);
+
     public override Task<ListDiskFilesResponse> ListDiskFiles(
         ListDiskFilesRequest request, ServerCallContext context) =>
         Guard(() => disks.ListDiskFilesAsync(request, context.CancellationToken), "");

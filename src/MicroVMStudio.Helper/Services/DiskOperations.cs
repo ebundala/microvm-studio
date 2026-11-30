@@ -6,8 +6,84 @@ namespace MicroVMStudio.Helper.Services;
 /// Disk file lifecycle: create a sized, formatted, per-VM-owned image; link it
 /// into the jailer chroot so Firecracker can open it post-chroot; delete it.
 /// </summary>
-public sealed class DiskOperations(Shell shell, ILogger<DiskOperations> logger)
+public sealed class DiskOperations(Shell shell, IConfiguration config, ILogger<DiskOperations> logger)
 {
+    private const long GiB = 1024L * 1024L * 1024L;
+
+    private readonly string _disksDir = Path.GetFullPath(Path.Combine(
+        config.GetValue<string>("Studio:BaseDir") ?? "/var/lib/microvm-studio", "disks"));
+
+    /// <summary>
+    /// Grows a stopped VM's disk: the sparse file, then the ext4 filesystem on it.
+    ///
+    /// Root runs this on a path the unprivileged app names, so the path must be
+    /// a regular .img file directly inside the disks directory (no symlink, no
+    /// "..", nothing elsewhere). Growing only: shrinking ext4 can lose data.
+    /// e2fsck -f is required by resize2fs and also replays the journal of a VM
+    /// that crashed rather than shut down.
+    /// </summary>
+    public async Task<ResizeDiskImageResponse> ResizeDiskImageAsync(ResizeDiskImageRequest req, CancellationToken ct)
+    {
+        var path = Path.GetFullPath(req.PathOnHost);
+        if (!string.Equals(Path.GetDirectoryName(path), _disksDir, StringComparison.Ordinal)
+            || !path.EndsWith(".img", StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException($"{req.PathOnHost} is not a disk in {_disksDir}.");
+        }
+
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            throw new InvalidOperationException(
+                $"Disk file {path} does not exist yet; it is created at the next boot.");
+        }
+        if (info.LinkTarget is not null)
+        {
+            throw new UnauthorizedAccessException($"{path} is a symbolic link; refusing to resize it.");
+        }
+        if (req.NewSizeGib is < 1 or > 1024)
+        {
+            throw new InvalidOperationException("Disk size must be between 1 and 1024 GiB.");
+        }
+
+        var newBytes = req.NewSizeGib * GiB;
+        if (newBytes < info.Length)
+        {
+            throw new InvalidOperationException(
+                $"Disks can only grow: {path} is {info.Length / GiB} GiB, asked for {req.NewSizeGib} GiB.");
+        }
+        if (newBytes == info.Length)
+        {
+            return new ResizeDiskImageResponse { SizeBytes = info.Length };
+        }
+
+        // Check first, before anything changes: exit 0 = clean, 1 = errors
+        // fixed; 4 and up = errors left, and the file is left as it was.
+        var fsck = await shell.RunAsync("/usr/sbin/e2fsck", ["-f", "-y", path],
+            timeout: TimeSpan.FromMinutes(30), ct: ct);
+        if (fsck.ExitCode >= 4)
+        {
+            throw new InvalidOperationException(
+                $"The filesystem on {path} has errors e2fsck could not fix (exit {fsck.ExitCode}); "
+                + $"the disk was not resized.\n{fsck.Stdout}{fsck.Stderr}".TrimEnd());
+        }
+
+        // Sparse growth: instant, takes no space until the guest writes.
+        await shell.RunAsync("/usr/bin/truncate", ["-s", $"{req.NewSizeGib}G", path],
+            throwOnNonZero: true, ct: ct);
+        await shell.RunAsync("/usr/sbin/resize2fs", [path],
+            timeout: TimeSpan.FromMinutes(30), throwOnNonZero: true, ct: ct);
+
+        logger.LogInformation("Disk {DiskId} resized at {Path} to {Size}GiB (fsck exit {Fsck}) trace={Trace}",
+            req.DiskId, path, req.NewSizeGib, fsck.ExitCode, req.TraceId);
+
+        return new ResizeDiskImageResponse
+        {
+            SizeBytes = new FileInfo(path).Length,
+            FsckOutput = fsck.ExitCode == 0 ? "" : fsck.Stdout,
+        };
+    }
+
     public async Task CreateDiskImageAsync(CreateDiskImageRequest req, CancellationToken ct)
     {
         var path = req.PathOnHost;

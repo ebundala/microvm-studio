@@ -169,6 +169,11 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         detail.NewRootfs = detail.RootfsChoices.First(i => i.Name == "ubuntu");
         ShotView($"audit-change-image-{suffix}.png", 560, 900, new VmDetailView { DataContext = detail });
 
+        var resize = new VmDetailViewModel(host.Services, "vm-audit");
+        Run(resize.RefreshAsync);
+        resize.StartResizeDiskCommand.Execute(null);
+        ShotView($"audit-resize-disk-{suffix}.png", 560, 720, new VmDetailView { DataContext = resize });
+
         var hostPage = new HostViewModel(host.Services, () => Task.CompletedTask);
         hostPage.AdoptionSummary = "Example: adopted 2 running VMs from the last session.";
         hostPage.Error = "Example error: helper did not answer.";

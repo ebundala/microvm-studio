@@ -12,6 +12,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/MicroVMStudio.Core/MicroVMStudio.Core.csproj" />
+    <!-- Disk operations run as root in production but need no root on files the
+         test owns, so the real code is tested against real ext4 images. -->
+    <ProjectReference Include="../../src/MicroVMStudio.Helper/MicroVMStudio.Helper.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />

@@ -26,7 +26,7 @@
             <TabItem Header="Overview">
                 <ScrollViewer>
                     <StackPanel Spacing="10" Margin="0,12">
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="2">
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="2">
                             <TextBlock Text="Private IP" Foreground="{DynamicResource Mvm.TextSecondary}" />
                             <TextBlock Grid.Column="1" Text="{Binding Vm.PrivateIp}" FontFamily="monospace" />
 
@@ -53,10 +53,49 @@
 
                             <TextBlock Grid.Row="7" Text="Kernel" Foreground="{DynamicResource Mvm.TextSecondary}" />
                             <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding KernelName}" />
+
+                            <TextBlock Grid.Row="8" Text="Disk" Foreground="{DynamicResource Mvm.TextSecondary}" />
+                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding DiskSizeLabel}" />
                         </Grid>
 
-                        <Button Content="Change image…" Command="{Binding StartChangeImageCommand}"
-                                IsVisible="{Binding !ChangingImage}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Change image…" Command="{Binding StartChangeImageCommand}"
+                                    IsVisible="{Binding !ChangingImage}" IsEnabled="{Binding !ResizingDisk}" />
+                            <Button Content="Resize disk…" Command="{Binding StartResizeDiskCommand}"
+                                    IsVisible="{Binding !ResizingDisk}" IsEnabled="{Binding !ChangingImage}" />
+                        </StackPanel>
+
+                        <!-- Resize disk: grows the data disk; files on it are kept. -->
+                        <Border Background="{DynamicResource Mvm.CardBackground}" BorderBrush="{DynamicResource Mvm.Accent}"
+                                BorderThickness="1" CornerRadius="6" Padding="14"
+                                IsVisible="{Binding ResizingDisk}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Resize disk" FontWeight="SemiBold" />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                           Text="Grows the disk and its filesystem. Files on it are kept. Disks can grow but not shrink." />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="New size" VerticalAlignment="Center" />
+                                    <NumericUpDown Value="{Binding NewDiskSizeGib}" Minimum="{Binding MinDiskSizeGib}" Maximum="1024"
+                                                   Increment="1" FormatString="0" Width="150"
+                                                   IsEnabled="{Binding !ApplyingDiskSize}" />
+                                    <TextBlock Text="GiB" VerticalAlignment="Center" />
+                                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                               Text="{Binding DiskSizeLabel, StringFormat='(now {0})'}" />
+                                </StackPanel>
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                           Text="The disk is sparse: it only takes host space as the VM writes to it." />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                           Text="{Binding DiskResizeRestartNote}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="accent" Content="Resize" Command="{Binding ApplyResizeDiskCommand}"
+                                            IsEnabled="{Binding !ApplyingDiskSize}" />
+                                    <Button Content="Cancel" Command="{Binding CancelResizeDiskCommand}"
+                                            IsEnabled="{Binding !ApplyingDiskSize}" />
+                                    <TextBlock Text="{Binding DiskProgress}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Mvm.Warning}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Change image: keeps the VM (name, address, secrets, rules, disk). -->
                         <Border Background="{DynamicResource Mvm.CardBackground}" BorderBrush="{DynamicResource Mvm.Accent}"

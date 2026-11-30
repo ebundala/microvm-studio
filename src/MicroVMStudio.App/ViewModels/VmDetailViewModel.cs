@@ -60,6 +60,9 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     public string ImageChangeRestartNote => Vm is not null && !VmManager.IsHalted(Vm)
         ? "The VM is running: it will be stopped, switched and started again."
         : "The VM is stopped: the new image is used the next time it starts.";
+    public string DiskResizeRestartNote => Vm is not null && !VmManager.IsHalted(Vm)
+        ? "The VM is running: it will be stopped, resized and started again."
+        : "The VM is stopped: it sees the bigger disk the next time it starts.";
 
     public ObservableCollection<ServiceLinkViewModel> Services { get; } = [];
     public ObservableCollection<string> LogLines { get; } = [];
@@ -325,16 +328,105 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task ApplyChangeImageAsync()
     {
-        if (Vm is null || NewKernel is null || NewRootfs is null || ApplyingImage) return;
+        if (NewKernel is null || NewRootfs is null || ApplyingImage) return;
 
         ApplyingImage = true;
+        try
+        {
+            var kernel = NewKernel;
+            var rootfs = NewRootfs;
+            var clean = CleanDisk;
+            if (await WhileStoppedAsync(p => ImageProgress = p,
+                    clean ? "Switching the image and erasing the disk…" : "Switching the image…",
+                    () => _manager.ChangeImagesAsync(_vmId, kernel.Id, rootfs.Id, clean)))
+            {
+                ChangingImage = false;
+            }
+        }
+        finally
+        {
+            ApplyingImage = false;
+            ImageProgress = null;
+        }
+    }
+
+    // ── disk size ───────────────────────────────────────────────────────────
+
+    [ObservableProperty] public partial bool ResizingDisk { get; set; }
+    [ObservableProperty] public partial bool ApplyingDiskSize { get; set; }
+    [ObservableProperty] public partial decimal? NewDiskSizeGib { get; set; }
+    [ObservableProperty] public partial string? DiskProgress { get; set; }
+
+    public int DiskSizeGib => Vm?.Disk?.SizeGib ?? 0;
+    public string DiskSizeLabel => Vm?.Disk is null ? "—" : $"{Vm.Disk.SizeGib} GiB";
+    public decimal MinDiskSizeGib => Math.Max(1, DiskSizeGib);
+
+    partial void OnVmChanged(Vm? value)
+    {
+        OnPropertyChanged(nameof(DiskSizeGib));
+        OnPropertyChanged(nameof(DiskSizeLabel));
+        OnPropertyChanged(nameof(MinDiskSizeGib));
+        OnPropertyChanged(nameof(ImageChangeRestartNote));
+        OnPropertyChanged(nameof(DiskResizeRestartNote));
+    }
+
+    [RelayCommand]
+    private void StartResizeDisk()
+    {
+        if (Vm?.Disk is null) return;
+        NewDiskSizeGib = Math.Min(1024, DiskSizeGib * 2);
+        DiskProgress = null;
+        ResizingDisk = true;
+    }
+
+    [RelayCommand]
+    private void CancelResizeDisk()
+    {
+        if (!ApplyingDiskSize) ResizingDisk = false;
+    }
+
+    [RelayCommand]
+    private async Task ApplyResizeDiskAsync()
+    {
+        if (NewDiskSizeGib is not { } size || ApplyingDiskSize) return;
+        var gib = (int)size;
+        if (gib <= DiskSizeGib)
+        {
+            Error = $"Pick a size above the current {DiskSizeGib} GiB. Disks can only grow.";
+            return;
+        }
+
+        ApplyingDiskSize = true;
+        try
+        {
+            if (await WhileStoppedAsync(p => DiskProgress = p, $"Growing the disk to {gib} GiB…",
+                    () => _manager.ResizeDiskAsync(_vmId, gib)))
+            {
+                ResizingDisk = false;
+            }
+        }
+        finally
+        {
+            ApplyingDiskSize = false;
+            DiskProgress = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="change"/> with the VM stopped: a running VM is
+    /// stopped first and started again afterwards. Returns false (with Error
+    /// set) when it could not be done; a VM it stopped is then left stopped.
+    /// </summary>
+    private async Task<bool> WhileStoppedAsync(Action<string> progress, string doing, Func<Task> change)
+    {
+        if (Vm is null) return false;
         Error = null;
         var wasRunning = !VmManager.IsHalted(Vm);
         try
         {
             if (wasRunning)
             {
-                ImageProgress = "Stopping the VM…";
+                progress("Stopping the VM…");
                 await _manager.StopAsync(_vmId);
                 var deadline = DateTime.UtcNow.AddSeconds(90);
                 while (true)
@@ -349,28 +441,25 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            ImageProgress = CleanDisk ? "Switching the image and erasing the disk…" : "Switching the image…";
-            await _manager.ChangeImagesAsync(_vmId, NewKernel.Id, NewRootfs.Id, CleanDisk);
+            progress(doing);
+            await change();
 
             if (wasRunning)
             {
-                ImageProgress = "Starting the VM…";
+                progress("Starting the VM…");
                 await _manager.StartAsync(_vmId);
             }
 
-            ChangingImage = false;
             await RefreshAsync();
+            return true;
         }
         catch (Exception ex)
         {
+            var message = ex is Grpc.Core.RpcException rpc ? rpc.Status.Detail : ex.Message;
             Error = wasRunning && ex is not TimeoutException
-                ? $"{ex.Message} The VM was left stopped; press Start when ready."
-                : ex.Message;
-        }
-        finally
-        {
-            ApplyingImage = false;
-            ImageProgress = null;
+                ? $"{message} The VM was left stopped; press Start when ready."
+                : message;
+            return false;
         }
     }
 
