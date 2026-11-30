@@ -69,7 +69,8 @@ public sealed class VmReconciler(
         var candidates = await db.Vms
             .AsNoTracking()
             .Where(v => v.DesiredStatus == VmDesiredStatus.Deleted
-                     || v.Status != VmStatus.Stopped)
+                     || v.Status != VmStatus.Stopped
+                     || v.DesiredStatus == VmDesiredStatus.Running)
             .Select(v => new Candidate(
                 v.Id, v.Name, v.Status, v.DesiredStatus, v.FirecrackerPid,
                 v.RestartPolicy, v.RestartCount, v.LastRestartAt))
@@ -102,6 +103,11 @@ public sealed class VmReconciler(
                     => await BootAsync(vm, ct),
 
                 { Status: VmStatus.Stopping } => await StopAsync(vm, ct),
+
+                // Meant to run but sitting at Stopped (e.g. an intent change that
+                // did not move the status): queue a boot rather than wait forever.
+                { DesiredStatus: VmDesiredStatus.Running, Status: VmStatus.Stopped }
+                    => await QueueBootAsync(vm, ct),
 
                 // A Running VM that the user asked to stop still has to pass
                 // through Stopping so teardown happens exactly once.
@@ -137,6 +143,17 @@ public sealed class VmReconciler(
     private async Task<bool> DeleteAsync(Candidate vm, CancellationToken ct)
     {
         await orchestrator.TearDownAndDeleteAsync(vm.Id, ct);
+        return true;
+    }
+
+    private async Task<bool> QueueBootAsync(Candidate vm, CancellationToken ct)
+    {
+        await writer.WriteAsync(async (db, c) =>
+        {
+            var fresh = await db.Vms.FirstOrDefaultAsync(v => v.Id == vm.Id, c);
+            if (fresh is null || fresh.Status != VmStatus.Stopped || fresh.DesiredStatus != VmDesiredStatus.Running) return;
+            await VmOrchestrator.TransitionAsync(db, fresh, VmStatus.Pending, "starting", c);
+        }, ct);
         return true;
     }
 

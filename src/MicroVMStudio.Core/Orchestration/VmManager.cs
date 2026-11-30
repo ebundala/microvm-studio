@@ -166,6 +166,12 @@ public sealed partial class VmManager(
                 vm.LastRestartAt = null;
                 vm.Status = VmStatus.Pending;
             }
+            // The reconciler boots Pending VMs; a Stopped one has to be put back
+            // there, or Start only changes the intent and nothing happens.
+            else if (vm.Status == VmStatus.Stopped)
+            {
+                vm.Status = VmStatus.Pending;
+            }
         }, ct);
 
     public Task StopAsync(string vmId, CancellationToken ct = default) =>

@@ -202,4 +202,25 @@ public sealed class ChangeImageTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Manager.DeleteOrphanDiskAsync(bogus));
         Assert.Contains("knows about", ex.Message);
     }
+
+    // ── start ──
+
+    [Fact]
+    public async Task Start_on_a_stopped_vm_queues_a_boot()
+    {
+        await Manager.StartAsync("vm1");
+        var vm = await Load();
+        Assert.Equal(VmDesiredStatus.Running, vm.DesiredStatus);
+        Assert.Equal(VmStatus.Pending, vm.Status);   // what the reconciler boots
+    }
+
+    [Fact]
+    public async Task Start_on_a_failed_vm_resets_counters_and_queues_a_boot()
+    {
+        await SetStatus(VmStatus.BootFailed, VmDesiredStatus.Stopped);
+        await Manager.StartAsync("vm1");
+        var vm = await Load();
+        Assert.Equal(VmStatus.Pending, vm.Status);
+        Assert.Equal(0, vm.RestartCount);
+    }
 }
