@@ -1,0 +1,131 @@
+using MicroVMStudio.Core.Data;
+using MicroVMStudio.Core.Models;
+using MicroVMStudio.Core.Orchestration;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace MicroVMStudio.Core.Tests;
+
+/// VmManager.ChangeImagesAsync against a real (throwaway) SQLite database.
+/// Keeping the disk needs no helper, so these run without root.
+public sealed class ChangeImageTests : IAsyncLifetime
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("mvm-change-image-");
+    private WebApplication _host = null!;
+    private VmManager Manager => _host.Services.GetRequiredService<VmManager>();
+
+    public async Task InitializeAsync()
+    {
+        _host = StudioHost.Build(o =>
+        {
+            o.DatabasePath = Path.Combine(_dir.FullName, "studio.db");
+            o.ProxyPort = 47998;   // never bound: the host is not started
+        });
+        await StudioHost.InitializeDatabaseAsync(_host);
+        // Writes go through the single SQLite writer, a background service.
+        // Start only that, not the proxy, reconciler or log collector.
+        await _host.Services.GetRequiredService<SqliteWriter>().StartAsync(default);
+
+        using var scope = _host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        db.Images.AddRange(
+            Image("k1", ImageKind.Kernel, "vmlinux"),
+            Image("old", ImageKind.Rootfs, "alpine"),
+            Image("new", ImageKind.Rootfs, "alpine"),
+            Image("gone", ImageKind.Rootfs, "ubuntu", fileExists: false));
+        db.Disks.Add(new VmDisk { Id = "d1", PathOnHost = Path.Combine(_dir.FullName, "d1.img"), SizeGib = 1, CreatedAt = DateTime.UtcNow });
+        db.Vms.Add(new Vm
+        {
+            Id = "vm1", Name = "dev", Status = VmStatus.Stopped, DesiredStatus = VmDesiredStatus.Stopped,
+            DiskId = "d1", Vcpu = 1, MemoryMib = 256, KernelImageId = "k1", RootfsImageId = "old",
+            PrimaryPort = 8080, RestartCount = 3, LastRestartAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _host.Services.GetRequiredService<SqliteWriter>().StopAsync(default);
+        await _host.DisposeAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _dir.Delete(recursive: true);
+    }
+
+    private VmImage Image(string id, ImageKind kind, string name, bool fileExists = true)
+    {
+        var path = Path.Combine(_dir.FullName, id + ".img");
+        if (fileExists) File.WriteAllText(path, "");
+        return new VmImage { Id = id, Kind = kind, Name = name, Digest = "sha256:" + id, PathOnHost = path, DistroDir = name, BuiltAt = DateTime.UtcNow };
+    }
+
+    private async Task<Vm> Load()
+    {
+        using var scope = _host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        return await db.Vms.AsNoTracking().SingleAsync(v => v.Id == "vm1");
+    }
+
+    private async Task SetStatus(VmStatus status, VmDesiredStatus desired)
+    {
+        using var scope = _host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        var vm = await db.Vms.SingleAsync(v => v.Id == "vm1");
+        vm.Status = status;
+        vm.DesiredStatus = desired;
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Stopped_vm_switches_image_and_keeps_its_disk()
+    {
+        await Manager.ChangeImagesAsync("vm1", "k1", "new", cleanDisk: false);
+
+        var vm = await Load();
+        Assert.Equal("new", vm.RootfsImageId);
+        Assert.Equal("d1", vm.DiskId);
+        Assert.Equal(0, vm.RestartCount);
+        var events = await Manager.GetEventsAsync("vm1", 10);
+        var changed = Assert.Single(events, e => e.EventType == "image_changed");
+        Assert.Contains("\"clean_disk\":false", changed.PayloadJson);
+    }
+
+    [Theory]
+    [InlineData(VmStatus.Running, VmDesiredStatus.Running)]
+    [InlineData(VmStatus.Booting, VmDesiredStatus.Running)]
+    [InlineData(VmStatus.Crashed, VmDesiredStatus.Running)]   // about to be restarted
+    public async Task Vm_that_is_or_will_be_running_is_refused(VmStatus status, VmDesiredStatus desired)
+    {
+        await SetStatus(status, desired);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Manager.ChangeImagesAsync("vm1", "k1", "new", cleanDisk: false));
+        Assert.Contains("Stop the VM", ex.Message);
+        Assert.Equal("old", (await Load()).RootfsImageId);
+    }
+
+    [Fact]
+    public async Task Crashed_vm_that_was_stopped_can_switch()
+    {
+        await SetStatus(VmStatus.Crashed, VmDesiredStatus.Stopped);
+        await Manager.ChangeImagesAsync("vm1", "k1", "new", cleanDisk: false);
+        Assert.Equal("new", (await Load()).RootfsImageId);
+    }
+
+    [Fact]
+    public async Task Image_whose_file_is_missing_is_refused()
+    {
+        var ex = await Assert.ThrowsAsync<ArgumentException>(
+            () => Manager.ChangeImagesAsync("vm1", "k1", "gone", cleanDisk: false));
+        Assert.Contains("missing", ex.Message);
+        Assert.Equal("old", (await Load()).RootfsImageId);
+    }
+
+    [Fact]
+    public async Task Kernel_given_as_rootfs_is_refused()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Manager.ChangeImagesAsync("vm1", "k1", "k1", cleanDisk: false));
+        Assert.Equal("old", (await Load()).RootfsImageId);
+    }
+}

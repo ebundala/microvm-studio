@@ -9,6 +9,7 @@ using MicroVMStudio.App.Views;
 using MicroVMStudio.Core;
 using MicroVMStudio.Core.Data;
 using MicroVMStudio.Core.Models;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 // Renders the Images page with sample data into PNGs. Uses a throwaway database
@@ -145,6 +146,28 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         disks.UntrackedFiles.Add(new UntrackedFileViewModel("/var/lib/microvm-studio/disks/0aa137ab.img", 312_000_000));
         disks.Error = "Example error: could not list disk files.";
         ShotView($"audit-disks-{suffix}.png", 1180, 600, new DisksView { DataContext = disks });
+
+        if (suffix == "light")
+        {
+            // A VM to open: alpine now, with an ubuntu image available.
+            Run(async () =>
+            {
+                using var scope = host.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+                if (await db.Vms.AnyAsync(v => v.Id == "vm-audit")) return;
+                var ubuntuPath = Path.Combine(scratch.FullName, "rootfs-ubuntu.ext4");
+                File.WriteAllText(ubuntuPath, "");
+                db.Images.Add(new VmImage { Id = "u2", Kind = ImageKind.Rootfs, Name = "ubuntu", Digest = "sha256:u2", PathOnHost = ubuntuPath, DistroDir = "ubuntu", BuiltAt = DateTime.UtcNow });
+                db.Disks.Add(new VmDisk { Id = "d-audit", PathOnHost = Path.Combine(scratch.FullName, "d.img"), SizeGib = 5, CreatedAt = DateTime.UtcNow });
+                db.Vms.Add(new Vm { Id = "vm-audit", Name = "dev", Status = VmStatus.Running, DesiredStatus = VmDesiredStatus.Running, DiskId = "d-audit", Vcpu = 1, MemoryMib = 1024, KernelImageId = "k", RootfsImageId = "a", PrimaryPort = 8080, PrivateIp = "10.100.0.4", CreatedAt = DateTime.UtcNow, LastStateChangeAt = DateTime.UtcNow });
+                await db.SaveChangesAsync();
+            });
+        }
+        var detail = new VmDetailViewModel(host.Services, "vm-audit");
+        Run(detail.RefreshAsync);
+        Run(() => detail.StartChangeImageCommand.ExecuteAsync(null));
+        detail.NewRootfs = detail.RootfsChoices.First(i => i.Name == "ubuntu");
+        ShotView($"audit-change-image-{suffix}.png", 560, 900, new VmDetailView { DataContext = detail });
 
         var hostPage = new HostViewModel(host.Services, () => Task.CompletedTask);
         hostPage.AdoptionSummary = "Example: adopted 2 running VMs from the last session.";

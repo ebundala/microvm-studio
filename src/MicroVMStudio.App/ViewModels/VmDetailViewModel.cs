@@ -25,6 +25,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
     private readonly VmServiceRegistry _registry;
     private readonly VmLogHub _logs;
     private readonly VmReconciler _reconciler;
+    private readonly ImageCatalog _catalog;
     private readonly StudioOptions _options;
     private readonly string _vmId;
 
@@ -41,6 +42,24 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty] public partial string NewRuleCidr { get; set; } = "";
     [ObservableProperty] public partial EgressEffect NewRuleEffect { get; set; } = EgressEffect.Allow;
+
+    // image
+    [ObservableProperty] public partial string KernelName { get; set; } = "—";
+    [ObservableProperty] public partial string RootfsName { get; set; } = "—";
+    [ObservableProperty] public partial bool ChangingImage { get; set; }
+    [ObservableProperty] public partial bool ApplyingImage { get; set; }
+    [ObservableProperty] public partial string? ImageProgress { get; set; }
+    [ObservableProperty] public partial VmImage? NewKernel { get; set; }
+    [ObservableProperty] public partial VmImage? NewRootfs { get; set; }
+    [ObservableProperty] public partial bool CleanDisk { get; set; }
+    [ObservableProperty] public partial string? ImageChangeWarning { get; set; }
+    private VmImage? _currentRootfs;
+
+    public ObservableCollection<VmImage> KernelChoices { get; } = [];
+    public ObservableCollection<VmImage> RootfsChoices { get; } = [];
+    public string ImageChangeRestartNote => Vm is not null && !VmManager.IsHalted(Vm)
+        ? "The VM is running: it will be stopped, switched and started again."
+        : "The VM is stopped: the new image is used the next time it starts.";
 
     public ObservableCollection<ServiceLinkViewModel> Services { get; } = [];
     public ObservableCollection<string> LogLines { get; } = [];
@@ -59,6 +78,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         _registry = services.GetRequiredService<VmServiceRegistry>();
         _logs = services.GetRequiredService<VmLogHub>();
         _options = services.GetRequiredService<IOptions<StudioOptions>>().Value;
+        _catalog = services.GetRequiredService<ImageCatalog>();
 
         _lineHandler = (id, line) =>
         {
@@ -104,6 +124,7 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
             Replace(EgressRules, await _manager.ListEgressRulesAsync(_vmId));
             Replace(Events, await _manager.GetEventsAsync(_vmId, 50));
             RefreshServices();
+            await RefreshImageNamesAsync();
 
             OnPropertyChanged(nameof(ShellUrl));
             Error = null;
@@ -129,7 +150,9 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
             Vm = vm;
             Replace(Events, await _manager.GetEventsAsync(_vmId, 50));
             RefreshServices();
+            await RefreshImageNamesAsync();
             OnPropertyChanged(nameof(ShellUrl));
+            OnPropertyChanged(nameof(ImageChangeRestartNote));
         }
         catch (Exception ex)
         {
@@ -240,6 +263,114 @@ public partial class VmDetailViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             Error = ex.Message;
+        }
+    }
+
+    // ── image ───────────────────────────────────────────────────────────────
+
+    private async Task RefreshImageNamesAsync()
+    {
+        if (Vm is null) return;
+        var images = await _catalog.ListAsync();
+        KernelName = images.FirstOrDefault(i => i.Id == Vm.KernelImageId)?.Name ?? "(removed)";
+        _currentRootfs = images.FirstOrDefault(i => i.Id == Vm.RootfsImageId);
+        RootfsName = _currentRootfs?.Name ?? "(removed)";
+    }
+
+    [RelayCommand]
+    private async Task StartChangeImageAsync()
+    {
+        if (Vm is null) return;
+        var images = await _catalog.ListAsync();
+        var usable = images.Where(i => System.IO.File.Exists(i.PathOnHost)).ToList();
+        Replace(KernelChoices, usable.Where(i => i.Kind == ImageKind.Kernel).ToList());
+        Replace(RootfsChoices, usable.Where(i => i.Kind == ImageKind.Rootfs).ToList());
+
+        NewKernel = KernelChoices.FirstOrDefault(i => i.Id == Vm.KernelImageId) ?? KernelChoices.FirstOrDefault();
+        // Preselect a different rootfs: that is usually why the form was opened.
+        NewRootfs = RootfsChoices.FirstOrDefault(i => i.Id != Vm.RootfsImageId && SameRecipe(i, _currentRootfs))
+                    ?? RootfsChoices.FirstOrDefault(i => i.Id == Vm.RootfsImageId)
+                    ?? RootfsChoices.FirstOrDefault();
+        ImageProgress = null;
+        ChangingImage = true;
+        OnPropertyChanged(nameof(ImageChangeRestartNote));
+    }
+
+    [RelayCommand]
+    private void CancelChangeImage()
+    {
+        if (!ApplyingImage) ChangingImage = false;
+    }
+
+    /// Defaults the clean-disk choice from what the switch is: the VM's own
+    /// changes only make sense on top of the same distro.
+    partial void OnNewRootfsChanged(VmImage? value)
+    {
+        if (value is null || _currentRootfs is null)
+        {
+            ImageChangeWarning = null;
+            return;
+        }
+        var crossDistro = !SameRecipe(value, _currentRootfs);
+        CleanDisk = crossDistro;
+        ImageChangeWarning = crossDistro
+            ? $"'{value.Name}' is a different image from '{_currentRootfs.Name}'. Files this VM changed or installed were made for "
+              + $"{_currentRootfs.Name} and may break on {value.Name}, so starting from a clean disk is selected."
+            : null;
+    }
+
+    private static bool SameRecipe(VmImage a, VmImage? b) =>
+        b is not null && string.Equals(a.DistroDir ?? a.Name, b.DistroDir ?? b.Name, StringComparison.Ordinal);
+
+    [RelayCommand]
+    private async Task ApplyChangeImageAsync()
+    {
+        if (Vm is null || NewKernel is null || NewRootfs is null || ApplyingImage) return;
+
+        ApplyingImage = true;
+        Error = null;
+        var wasRunning = !VmManager.IsHalted(Vm);
+        try
+        {
+            if (wasRunning)
+            {
+                ImageProgress = "Stopping the VM…";
+                await _manager.StopAsync(_vmId);
+                var deadline = DateTime.UtcNow.AddSeconds(90);
+                while (true)
+                {
+                    var vm = await _manager.GetAsync(_vmId) ?? throw new InvalidOperationException("The VM was deleted.");
+                    if (VmManager.IsHalted(vm)) break;
+                    if (DateTime.UtcNow > deadline)
+                    {
+                        throw new TimeoutException("The VM did not stop within 90 s. Nothing was changed.");
+                    }
+                    await Task.Delay(500);
+                }
+            }
+
+            ImageProgress = CleanDisk ? "Switching the image and erasing the disk…" : "Switching the image…";
+            await _manager.ChangeImagesAsync(_vmId, NewKernel.Id, NewRootfs.Id, CleanDisk);
+
+            if (wasRunning)
+            {
+                ImageProgress = "Starting the VM…";
+                await _manager.StartAsync(_vmId);
+            }
+
+            ChangingImage = false;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = wasRunning && ex is not TimeoutException
+                ? $"{ex.Message} The VM was left stopped; press Start when ready."
+                : ex.Message;
+        }
+        finally
+        {
+            ApplyingImage = false;
+            ImageProgress = null;
         }
     }
 

@@ -29,6 +29,7 @@ public class TerminalView : Base
     private static readonly FieldInfo CtsField = Member<FieldInfo>("_processCts");
     private static readonly FieldInfo ExitHandledField = Member<FieldInfo>("_processExitHandled");
     private static readonly MethodInfo ReadLoop = Member<MethodInfo>("ReadPtyOutputAsync");
+    private static readonly FieldInfo TerminalField = Member<FieldInfo>("_terminal");
 
     public static readonly StyledProperty<string?> UrlProperty =
         AvaloniaProperty.Register<TerminalView, string?>(nameof(Url));
@@ -80,7 +81,20 @@ public class TerminalView : Base
     protected override void OnDetachedFromLogicalTree(Avalonia.LogicalTree.LogicalTreeAttachmentEventArgs e)
     {
         Disconnect();
-        base.OnDetachedFromLogicalTree(e);
+
+        // The base first runs Avalonia's own detach, then unhooks events from
+        // its _terminal without a null check. _terminal is created only when the
+        // control is first shown, so a terminal on a tab that was never opened
+        // throws here, after everything that matters has run. Tolerate exactly
+        // that case: there is nothing of it to clean up.
+        var neverShown = TerminalField.GetValue(this) is null;
+        try
+        {
+            base.OnDetachedFromLogicalTree(e);
+        }
+        catch (NullReferenceException) when (neverShown)
+        {
+        }
     }
 
     public async Task ReconnectAsync()

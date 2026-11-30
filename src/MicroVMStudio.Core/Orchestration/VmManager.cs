@@ -18,6 +18,7 @@ public sealed partial class VmManager(
     VmOrchestrator orchestrator,
     SecretsProtector protector,
     IServiceScopeFactory scopes,
+    Helper.HelperClient helper,
     IOptions<StudioOptions> options)
 {
     private readonly StudioOptions _options = options.Value;
@@ -201,6 +202,107 @@ public sealed partial class VmManager(
             vm.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(c);
         }, ct);
+
+    // ── Image ───────────────────────────────────────────────────────────────
+
+    /// No Firecracker process is using the VM's files and the reconciler will
+    /// not start one on its own. A Crashed VM still meant to run is about to be
+    /// restarted by its restart policy, so it does not count until stopped.
+    public static bool IsHalted(Vm vm) =>
+        vm.Status is VmStatus.Stopped or VmStatus.CrashLoopBackoff or VmStatus.BootFailed
+        || (vm.Status == VmStatus.Crashed && vm.DesiredStatus != VmDesiredStatus.Running);
+
+    /// <summary>
+    /// Points a stopped VM at another kernel and/or rootfs image, keeping its
+    /// name, address, secrets, egress rules and data disk.
+    ///
+    /// The rootfs is the read-only lower layer of the VM's root; everything the
+    /// VM changed or installed lives in the upper layer on its data disk. Keeping
+    /// the disk therefore keeps those changes on top of the new image, which is
+    /// what a newer build of the same image wants. <paramref name="cleanDisk"/>
+    /// erases the disk instead (the next boot creates a fresh one of the same
+    /// size), which is the safe choice when switching to a different distro.
+    /// </summary>
+    public async Task ChangeImagesAsync(
+        string vmId, string kernelImageId, string rootfsImageId, bool cleanDisk, CancellationToken ct = default)
+    {
+        string? diskToErase = null;
+        string? diskId = null;
+
+        await writer.WriteAsync(async (db, c) =>
+        {
+            var vm = await db.Vms.Include(v => v.Disk).FirstOrDefaultAsync(v => v.Id == vmId, c)
+                ?? throw new InvalidOperationException("This VM no longer exists.");
+            if (!IsHalted(vm))
+            {
+                throw new InvalidOperationException($"Stop the VM before changing its image (it is {vm.Status}).");
+            }
+
+            var kernel = await db.Images.FirstOrDefaultAsync(i => i.Id == kernelImageId, c)
+                ?? throw new ArgumentException("That kernel image is no longer in the library.");
+            var rootfs = await db.Images.FirstOrDefaultAsync(i => i.Id == rootfsImageId, c)
+                ?? throw new ArgumentException("That rootfs image is no longer in the library.");
+            if (kernel.Kind != ImageKind.Kernel) throw new ArgumentException($"'{kernel.Name}' is not a kernel image.");
+            if (rootfs.Kind != ImageKind.Rootfs) throw new ArgumentException($"'{rootfs.Name}' is not a rootfs image.");
+            foreach (var image in new[] { kernel, rootfs })
+            {
+                if (!File.Exists(image.PathOnHost))
+                {
+                    throw new ArgumentException(
+                        $"The file for '{image.Name}' is missing. Download or build it again on the Images page first.");
+                }
+            }
+
+            var unchanged = vm.KernelImageId == kernel.Id && vm.RootfsImageId == rootfs.Id;
+            if (unchanged && !cleanDisk) return;
+
+            var payload = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                kernel = kernel.Name,
+                rootfs = rootfs.Name,
+                previous_kernel_id = vm.KernelImageId,
+                previous_rootfs_id = vm.RootfsImageId,
+                clean_disk = cleanDisk,
+            });
+
+            vm.KernelImageId = kernel.Id;
+            vm.RootfsImageId = rootfs.Id;
+            // A fresh image deserves a fresh start, not an inherited crash count.
+            vm.RestartCount = 0;
+            vm.LastRestartAt = null;
+            vm.UpdatedAt = DateTime.UtcNow;
+
+            db.Events.Add(new VmEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                VmId = vm.Id,
+                EventType = "image_changed",
+                PrevStatus = vm.Status,
+                NewStatus = vm.Status,
+                PayloadJson = payload,
+                OccurredAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(c);
+
+            if (cleanDisk)
+            {
+                diskToErase = vm.Disk.PathOnHost;
+                diskId = vm.Disk.Id;
+            }
+        }, ct);
+
+        if (diskToErase is not null)
+        {
+            // The disk row stays: the next boot's CreateDiskImage finds no file
+            // and makes a new, freshly formatted one of the recorded size.
+            await helper.Client.DeleteDiskImageAsync(new Mvm.Helper.V1.DeleteDiskImageRequest
+            {
+                TraceId = Guid.NewGuid().ToString("N")[..12],
+                DiskId = diskId!,
+                PathOnHost = diskToErase,
+            }, cancellationToken: ct);
+        }
+    }
 
     // ── Secrets ─────────────────────────────────────────────────────────────
 

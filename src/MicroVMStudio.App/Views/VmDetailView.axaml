@@ -3,6 +3,7 @@
              xmlns:vm="using:MicroVMStudio.App.ViewModels"
              xmlns:app="using:MicroVMStudio.App"
              xmlns:ctl="using:MicroVMStudio.App.Controls"
+             xmlns:models="using:MicroVMStudio.Core.Models"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="520" d:DesignHeight="800"
@@ -25,7 +26,7 @@
             <TabItem Header="Overview">
                 <ScrollViewer>
                     <StackPanel Spacing="10" Margin="0,12">
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="2">
                             <TextBlock Text="Private IP" Foreground="{DynamicResource Mvm.TextSecondary}" />
                             <TextBlock Grid.Column="1" Text="{Binding Vm.PrivateIp}" FontFamily="monospace" />
 
@@ -46,7 +47,90 @@
 
                             <TextBlock Grid.Row="5" Text="Restart policy" Foreground="{DynamicResource Mvm.TextSecondary}" />
                             <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Vm.RestartPolicy}" />
+
+                            <TextBlock Grid.Row="6" Text="Root filesystem" Foreground="{DynamicResource Mvm.TextSecondary}" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding RootfsName}" />
+
+                            <TextBlock Grid.Row="7" Text="Kernel" Foreground="{DynamicResource Mvm.TextSecondary}" />
+                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding KernelName}" />
                         </Grid>
+
+                        <Button Content="Change image…" Command="{Binding StartChangeImageCommand}"
+                                IsVisible="{Binding !ChangingImage}" />
+
+                        <!-- Change image: keeps the VM (name, address, secrets, rules, disk). -->
+                        <Border Background="{DynamicResource Mvm.CardBackground}" BorderBrush="{DynamicResource Mvm.Accent}"
+                                BorderThickness="1" CornerRadius="6" Padding="14"
+                                IsVisible="{Binding ChangingImage}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Change image" FontWeight="SemiBold" />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                           Text="Keeps this VM's name, address, secrets, egress rules and disk." />
+
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                                    <TextBlock Text="Root filesystem" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding RootfsChoices}" SelectedItem="{Binding NewRootfs}"
+                                              IsEnabled="{Binding !ApplyingImage}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:VmImage">
+                                                <TextBlock>
+                                                    <Run Text="{Binding Name}" />
+                                                    <Run Text="{Binding BuiltAt, StringFormat=' · added {0:yyyy-MM-dd HH:mm}'}"
+                                                         Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+
+                                    <TextBlock Grid.Row="1" Text="Kernel" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding KernelChoices}" SelectedItem="{Binding NewKernel}"
+                                              IsEnabled="{Binding !ApplyingImage}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:VmImage">
+                                                <TextBlock>
+                                                    <Run Text="{Binding Name}" />
+                                                    <Run Text="{Binding BuiltAt, StringFormat=' · added {0:yyyy-MM-dd HH:mm}'}"
+                                                         Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border Background="{DynamicResource Mvm.WarningBackground}" CornerRadius="4" Padding="10,8"
+                                        IsVisible="{Binding ImageChangeWarning, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
+                                    <TextBlock Text="{Binding ImageChangeWarning}" TextWrapping="Wrap" FontSize="12"
+                                               Foreground="{DynamicResource Mvm.WarningForeground}" />
+                                </Border>
+
+                                <StackPanel Spacing="4">
+                                    <RadioButton GroupName="disk" IsChecked="{Binding !CleanDisk}" IsEnabled="{Binding !ApplyingImage}"
+                                                 Content="Keep my files on the disk" />
+                                    <TextBlock Margin="28,0,0,4" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Mvm.TextSecondary}"
+                                               Text="What this VM changed or installed stays on top of the new image. Best for a newer build of the same image." />
+                                    <RadioButton GroupName="disk" IsChecked="{Binding CleanDisk}" IsEnabled="{Binding !ApplyingImage}"
+                                                 Content="Start from a clean disk" />
+                                    <TextBlock Margin="28,0,0,0" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Mvm.Danger}"
+                                               Text="Erases everything on this VM's disk. The VM boots the new image as it was built." />
+                                </StackPanel>
+
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.TextSecondary}"
+                                           Text="{Binding ImageChangeRestartNote}" />
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="accent" Content="Apply" Command="{Binding ApplyChangeImageCommand}"
+                                            IsEnabled="{Binding !ApplyingImage}" />
+                                    <Button Content="Cancel" Command="{Binding CancelChangeImageCommand}"
+                                            IsEnabled="{Binding !ApplyingImage}" />
+                                    <TextBlock Text="{Binding ImageProgress}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Mvm.Warning}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
                         <TextBlock Text="Timeline" FontWeight="SemiBold" Margin="0,12,0,0" />
                         <ItemsControl ItemsSource="{Binding Events}">
