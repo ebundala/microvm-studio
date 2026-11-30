@@ -1,0 +1,5 @@
+#!/bin/sh
+# halt for images whose own init system (usually systemd) is not running here.
+# Asks mvm-init (PID 1) to power the VM off; MicroVM Studio then keeps it stopped.
+# Added by images/rootfs/Makefile only when the image has no halt of its own.
+exec kill -USR1 1

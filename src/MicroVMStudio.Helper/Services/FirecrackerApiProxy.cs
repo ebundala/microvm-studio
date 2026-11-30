@@ -62,7 +62,7 @@ public sealed class FirecrackerApiProxy : IDisposable
             return Unreachable(
                 $"Firecracker API socket did not appear at {socketPath} within {timeout.TotalSeconds:F1}s. "
                 + "Likely causes: jailer crashed before exec'ing firecracker (check "
-                + $"{Path.Combine(_diagnosticsDir, req.VmId + "-jailer.log")}), the kernel/rootfs files "
+                + $"{Path.Combine(_diagnosticsDir, req.VmId + "-console.log")}), the kernel/rootfs files "
                 + "were not linked into the chroot, or KVM/cgroup limits blocked the launch.");
         }
 

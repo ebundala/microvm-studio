@@ -1,0 +1,28 @@
+test hook: running reboot in 3s
+[mvm-init] ttyd listening on :7681 (shell access)
+[mvm-init] WARN: filebrowser: mkdir db dir: mkdir /var/lib/filebrowser: read-only file system
+[mvm-init] listening on 0.0.0.0:8080
+[2026/11/30 00:27:01:2136] N: ttyd 1.7.7 (libwebsockets 4.3.3)
+[2026/11/30 00:27:01:2144] N: tty configuration:
+[2026/11/30 00:27:01:2149] N:   start command: /bin/sh
+[2026/11/30 00:27:01:2155] N:   close signal: SIGHUP (1)
+[2026/11/30 00:27:01:2161] N:   terminal type: xterm-256color
+[2026/11/30 00:27:01:2175] N:    /usr/lib/libwebsockets-evlib_uv.so
+[2026/11/30 00:27:01:2175] N: lws_create_context: LWS: 4.3.3, NET CLI SRV H1 H2 WS ConMon IPV6-off
+[2026/11/30 00:27:01:2176] N: elops_init_pt_uv:  Using foreign event loop...
+[2026/11/30 00:27:01:2177] N: __lws_lc_tag:  ++ [wsi|0|pipe] (1)
+[2026/11/30 00:27:01:2177] N: __lws_lc_tag:  ++ [vh|0|netlink] (1)
+[2026/11/30 00:27:01:2178] N: __lws_lc_tag:  ++ [vh|1|default||7681] (2)
+[2026/11/30 00:27:01:2178] N: [vh|1|default||7681]: lws_socket_bind: source ads 0.0.0.0
+[2026/11/30 00:27:01:2178] N: __lws_lc_tag:  ++ [wsi|1|listen|default||7681] (2)
+[2026/11/30 00:27:01:2178] N:  Listening on port: 7681
+[mvm-init] lifecycle: reboot requested (terminated)
+[2026/11/30 00:27:04:2108] N: received signal: SIGTERM (15), exiting...
+[2026/11/30 00:27:04:2108] N: send ^C to force exit.
+[mvm-init] WARN: boot hook exited: signal: terminated
+[    3.728374] kvm-guest: Unregister pv shared memory for cpu 0
+[    3.729902] reboot: Restarting system
+[    3.730592] reboot: machine restart
+2026-11-30T03:27:04.678764148 [anonymous-instance:main] Vmm is stopping.
+2026-11-30T03:27:04.679147493 [anonymous-instance:main] Killing vCPU threads
+2026-11-30T03:27:04.702722207 [anonymous-instance:main] Firecracker exiting successfully. exit_code=0

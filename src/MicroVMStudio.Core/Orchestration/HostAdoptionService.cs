@@ -200,7 +200,20 @@ public sealed class HostAdoptionService(
             var vm = await db.Vms.FirstOrDefaultAsync(v => v.Id == vmId, c);
             if (vm is null) return;
             vm.FirecrackerPid = null;
-            await VmOrchestrator.TransitionAsync(db, vm, VmStatus.Crashed, "died_while_app_closed", c);
+
+            // A guest that rebooted or powered off while the app was closed did
+            // not crash: put it through the normal stop path, as the reconciler
+            // does (see GuestExit). A reboot then boots again on the next tick.
+            var exit = GuestExit.Classify(Path.Combine(_options.DiagnosticsDir, $"{vmId}-console.log"));
+            if (exit == GuestExitKind.PowerOff) vm.DesiredStatus = VmDesiredStatus.Stopped;
+            await VmOrchestrator.TransitionAsync(db, vm,
+                exit == GuestExitKind.Crash ? VmStatus.Crashed : VmStatus.Stopping,
+                exit switch
+                {
+                    GuestExitKind.Reboot => "guest_reboot",
+                    GuestExitKind.PowerOff => "guest_poweroff",
+                    _ => "died_while_app_closed",
+                }, c);
         }, ct);
 
     private Task ResetToPendingAsync(string vmId, CancellationToken ct) =>

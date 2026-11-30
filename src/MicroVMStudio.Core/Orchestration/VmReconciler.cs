@@ -167,6 +167,32 @@ public sealed class VmReconciler(
 
         if (status.Alive) return false;
 
+        // A reboot or power-off from inside the guest also ends the Firecracker
+        // process; only the console says it was asked for. Those go through the
+        // normal stop path: Stopping, then teardown, then Pending again (reboot,
+        // DesiredStatus stays Running) or Stopped (power-off). They are not
+        // crashes, so they never count toward CrashLoopBackoff and they happen
+        // whatever the restart policy says.
+        var exit = GuestExit.Classify(Path.Combine(_options.DiagnosticsDir, $"{vm.Id}-console.log"));
+        if (exit != GuestExitKind.Crash)
+        {
+            logger.LogInformation("VM {Name} {Action} from inside the guest",
+                vm.Name, exit == GuestExitKind.Reboot ? "rebooted" : "powered off");
+
+            await writer.WriteAsync(async (db, c) =>
+            {
+                var fresh = await db.Vms.FirstOrDefaultAsync(v => v.Id == vm.Id, c);
+                if (fresh is null || fresh.Status != VmStatus.Running) return;
+
+                fresh.FirecrackerPid = null;
+                if (exit == GuestExitKind.PowerOff) fresh.DesiredStatus = VmDesiredStatus.Stopped;
+                await VmOrchestrator.TransitionAsync(db, fresh, VmStatus.Stopping,
+                    exit == GuestExitKind.Reboot ? "guest_reboot" : "guest_poweroff", c);
+            }, ct);
+
+            return true;
+        }
+
         logger.LogWarning("VM {Name} died unexpectedly (jailer pid {Pid}, exit {Code})",
             vm.Name, pid, status.ExitCode);
 

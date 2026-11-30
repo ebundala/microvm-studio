@@ -43,6 +43,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
@@ -188,6 +189,7 @@ type identity struct {
 func main() {
 	mustMountInitialFS()
 	switchToWritableOverlayRoot()
+	handleLifecycleSignals()
 	cmdline := mustReadCmdline()
 
 	// Bring eth0 up + configure IP/route from kernel cmdline. The orchestrator's
@@ -1262,6 +1264,75 @@ func serveHelloWorld(id *identity) {
 	if err := srv.ListenAndServe(); err != nil {
 		fail("http server: %v", err)
 	}
+}
+
+// ── reboot / power off ───────────────────────────────────────────────────────
+
+// handleLifecycleSignals makes reboot, halt and poweroff inside the VM work.
+//
+// Those commands (busybox's, and most others without systemd) signal PID 1:
+// SIGTERM to reboot, SIGUSR1 to halt, SIGUSR2 to power off. With no handler,
+// the Go runtime's default for SIGTERM is to exit, and PID 1 exiting panics
+// the kernel: `reboot` used to look like a crash to the host. SIGINT is
+// Ctrl-Alt-Del, which the kernel hands to init once CAD is switched off below.
+//
+// Firecracker has no power-off, so every path ends in a restart, which makes
+// Firecracker exit. The host reads the lifecycle line printed to the serial
+// console to know which was asked for: a reboot boots the VM again, a power
+// off leaves it stopped. Keep the wording in step with GuestExit in the app.
+func handleLifecycleSignals() {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGTERM, syscall.SIGINT, syscall.SIGUSR1, syscall.SIGUSR2)
+	if err := syscall.Reboot(syscall.LINUX_REBOOT_CMD_CAD_OFF); err != nil {
+		fmt.Fprintf(os.Stderr, "[mvm-init] WARN: could not route Ctrl-Alt-Del to init: %v\n", err)
+	}
+
+	go func() {
+		sig := <-ch
+		if sig == syscall.SIGUSR1 || sig == syscall.SIGUSR2 {
+			logLine("[mvm-init] lifecycle: poweroff requested (%v)", sig)
+		} else {
+			logLine("[mvm-init] lifecycle: reboot requested (%v)", sig)
+		}
+
+		stopAllProcesses(5 * time.Second)
+		syscall.Sync()
+		if err := syscall.Reboot(syscall.LINUX_REBOOT_CMD_RESTART); err != nil {
+			logLine("[mvm-init] reboot(2) failed: %v", err)
+		}
+		select {}
+	}()
+}
+
+// stopAllProcesses asks every process but init to exit, waits up to grace for
+// them to finish (so services can flush to the data disk), then kills the rest.
+func stopAllProcesses(grace time.Duration) {
+	_ = syscall.Kill(-1, syscall.SIGTERM)
+	deadline := time.Now().Add(grace)
+	for time.Now().Before(deadline) && userProcessesRunning() {
+		time.Sleep(100 * time.Millisecond)
+	}
+	_ = syscall.Kill(-1, syscall.SIGKILL)
+	time.Sleep(200 * time.Millisecond)
+}
+
+// userProcessesRunning reports whether any process other than init still runs.
+// Kernel threads and zombies have an empty cmdline and are not counted.
+func userProcessesRunning() bool {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == 1 {
+			continue
+		}
+		if cmd, err := os.ReadFile("/proc/" + e.Name() + "/cmdline"); err == nil && len(cmd) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ── failure path ─────────────────────────────────────────────────────────────

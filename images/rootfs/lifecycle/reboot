@@ -1,0 +1,5 @@
+#!/bin/sh
+# reboot for images whose own init system (usually systemd) is not running here.
+# Asks mvm-init (PID 1) to restart the VM.
+# Added by images/rootfs/Makefile only when the image has no reboot of its own.
+exec kill -TERM 1

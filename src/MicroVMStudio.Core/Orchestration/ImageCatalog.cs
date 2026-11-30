@@ -485,6 +485,9 @@ public sealed class ImageCatalog(
             File.Copy(src, dst, overwrite: true);
             File.SetLastWriteTimeUtc(dst, File.GetLastWriteTimeUtc(src));
         }
+        // Shared helpers every image gets (see the Makefile).
+        var lifecycle = Path.Combine(rootfsSrc, "lifecycle");
+        if (Directory.Exists(lifecycle)) RecipeFiles.CopyTree(lifecycle, Path.Combine(context, "lifecycle"));
         RecipeFiles.CopyTree(recipe.Directory, Path.Combine(context, "distros", recipe.Name));
         return context;
     }

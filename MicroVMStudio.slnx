@@ -5,4 +5,7 @@
     <Project Path="src/MicroVMStudio.Core/MicroVMStudio.Core.csproj" />
     <Project Path="src/MicroVMStudio.Helper/MicroVMStudio.Helper.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MicroVMStudio.Core.Tests/MicroVMStudio.Core.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -18,6 +18,9 @@ jobs:
       - name: Build
         run: dotnet build MicroVMStudio.slnx -c Release
 
+      - name: Test
+        run: dotnet test MicroVMStudio.slnx -c Release --no-build
+
       - name: Check packaging files
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils shellcheck

@@ -29,7 +29,7 @@ public sealed partial class JailerOperations(Shell shell, ILogger<JailerOperatio
 
         var diagDir = Path.Combine(Path.GetDirectoryName(req.ChrootBaseDir.TrimEnd('/'))!, "diagnostics");
         Directory.CreateDirectory(diagDir);
-        var diagPath = Path.Combine(diagDir, $"{req.VmId}-jailer.log");
+        var consolePath = ConsoleLogPath(req.ChrootBaseDir, req.VmId);
 
         // Jailer creates the chroot from scratch and will abort before exec'ing
         // firecracker if it already exists (mknod /dev/net/tun returns EEXIST),
@@ -43,29 +43,41 @@ public sealed partial class JailerOperations(Shell shell, ILogger<JailerOperatio
         //   2. Wrapping it in `ip netns exec` re-mounts /sys for the child, and the
         //      fresh sysfs has no populated /sys/fs/cgroup, so jailer dies with
         //      CgroupHierarchyMissing even though cgroup v2 is fine on the host.
+        // Jailer's stdout and stderr go to a file, not to this daemon. Firecracker
+        // inherits them, so they carry the guest's serial console (console=ttyS0):
+        // kernel messages and init's output, which is how the app tells a guest
+        // reboot or power-off from a crash once the VM has exited. A file also
+        // outlives this helper; a pipe to it would hand Firecracker SIGPIPE the
+        // next time it wrote after a helper restart. Truncated at every launch,
+        // so it only ever describes the current boot.
+        //
+        // `exec` keeps the pid: sh becomes jailer, which becomes firecracker.
         var psi = new ProcessStartInfo
         {
-            FileName = FirecrackerBinaries.Jailer,
+            FileName = "/bin/sh",
             UseShellExecute = false,
             CreateNoWindow = true,
-            RedirectStandardOutput = false,   // jailer redirects internally post-chroot
-            RedirectStandardError = true,     // capture pre-chroot stderr for diagnostics
-            Environment = { ["PATH"] = "/usr/local/sbin:/usr/local/bin:/sbin:/bin" },
+            Environment =
+            {
+                ["PATH"] = "/usr/local/sbin:/usr/local/bin:/sbin:/bin",
+                ["MVM_CONSOLE_LOG"] = consolePath,
+            },
         };
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("exec \"$0\" \"$@\" >\"$MVM_CONSOLE_LOG\" 2>&1");
+        psi.ArgumentList.Add(FirecrackerBinaries.Jailer);
         foreach (var a in argv) psi.ArgumentList.Add(a);
 
-        var proc = new Process { StartInfo = psi };
-        proc.ErrorDataReceived += (_, e) =>
-        {
-            if (e.Data is null) return;
-            try { File.AppendAllText(diagPath, e.Data + "\n"); } catch { /* best-effort */ }
-        };
+        // Created up front with 0644 so the unprivileged app can read it.
+        File.WriteAllText(consolePath, "");
+        File.SetUnixFileMode(consolePath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 
+        var proc = new Process { StartInfo = psi };
         if (!proc.Start())
         {
             throw new InvalidOperationException("Failed to start jailer process");
         }
-        proc.BeginErrorReadLine();
 
         var pid = proc.Id;
         var chrootRoot = Path.Combine(req.ChrootBaseDir, "firecracker", req.VmId, "root");
@@ -76,6 +88,10 @@ public sealed partial class JailerOperations(Shell shell, ILogger<JailerOperatio
         // Deliberately no WaitForExitAsync: the app polls ReadJailerStatus.
         return Task.FromResult(new LaunchJailerResponse { Pid = pid, ChrootRootPath = chrootRoot });
     }
+
+    /// <summary>Where a VM's serial console and jailer output are written.</summary>
+    public static string ConsoleLogPath(string chrootBaseDir, string vmId) =>
+        Path.Combine(Path.GetDirectoryName(chrootBaseDir.TrimEnd('/'))!, "diagnostics", $"{vmId}-console.log");
 
     public Task KillJailerAsync(KillJailerRequest req, CancellationToken ct)
     {

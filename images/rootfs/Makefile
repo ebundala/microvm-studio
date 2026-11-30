@@ -50,7 +50,7 @@ all: $(OUT)
 rootfs-all:
 	@for d in $(DISTROS); do $(MAKE) DISTRO=$$d BUILD_DIR=$(BUILD_DIR) all; done
 
-$(OUT): $(wildcard distros/$(DISTRO)/*) init.go go.mod
+$(OUT): $(wildcard distros/$(DISTRO)/*) $(wildcard lifecycle/*) init.go go.mod
 	@test -f distros/$(DISTRO)/Dockerfile || { echo "no such distro: $(DISTRO) (looked for distros/$(DISTRO)/Dockerfile)"; exit 1; }
 	@mkdir -p $(BUILD_DIR)
 	@echo ">>> Building Docker image: $(IMAGE_TAG)"
@@ -70,6 +70,17 @@ $(OUT): $(wildcard distros/$(DISTRO)/*) init.go go.mod
 	# and runs it on every RUN step). Symlink it as /sbin/init now, after export.
 	# Replace any existing /sbin/init (busybox-static on Alpine, none on Ubuntu).
 	$(FAKEROOT) sh -c 'rm -f $(STAGING)/sbin/init && ln -sf /usr/local/bin/mvm-init $(STAGING)/sbin/init'
+
+	@echo ">>> Adding reboot/poweroff/halt where the image has none"
+	# Images built for systemd (ubuntu) ship no working reboot here; these tiny
+	# fallbacks signal mvm-init, which handles the request. Busybox images
+	# (alpine) keep their own, which signal init the same way.
+	for cmd in reboot poweroff halt; do \
+		if [ ! -e $(STAGING)/sbin/$$cmd ] && [ ! -e $(STAGING)/usr/sbin/$$cmd ] \
+		   && [ ! -e $(STAGING)/bin/$$cmd ] && [ ! -e $(STAGING)/usr/bin/$$cmd ]; then \
+			$(FAKEROOT) install -D -m 0755 -o 0 -g 0 lifecycle/$$cmd $(STAGING)/usr/sbin/$$cmd; \
+		fi; \
+	done
 
 	@if [ "$(origin SIZE_MB)" = "command line" ]; then \
 		size_mb="$(SIZE_MB)"; \

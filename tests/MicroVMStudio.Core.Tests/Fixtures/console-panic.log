@@ -1,0 +1,44 @@
+test hook: running reboot in 3s
+[2026/11/30 00:27:12:1341] N: ttyd 1.7.7 (libwebsockets 4.3.3)
+[2026/11/30 00:27:12:1348] N: tty configuration:
+[2026/11/30 00:27:12:1353] N:   start command: /bin/sh
+[2026/11/30 00:27:12:1359] N:   close signal: SIGHUP (1)
+[2026/11/30 00:27:12:1365] N:   terminal type: xterm-256color
+[2026/11/30 00:27:12:1379] N:    /usr/lib/libwebsockets-evlib_uv.so
+[2026/11/30 00:27:12:1379] N: lws_create_context: LWS: 4.3.3, NET CLI SRV H1 H2 WS ConMon IPV6-off
+[2026/11/30 00:27:12:1380] N: elops_init_pt_uv:  Using foreign event loop...
+[2026/11/30 00:27:12:1381] N: __lws_lc_tag:  ++ [wsi|0|pipe] (1)
+[2026/11/30 00:27:12:1381] N: __lws_lc_tag:  ++ [vh|0|netlink] (1)
+[2026/11/30 00:27:12:1382] N: __lws_lc_tag:  ++ [vh|1|default||7681] (2)
+[2026/11/30 00:27:12:1382] N: [vh|1|default||7681]: lws_socket_bind: source ads 0.0.0.0
+[2026/11/30 00:27:12:1383] N: __lws_lc_tag:  ++ [wsi|1|listen|default||7681] (2)
+[2026/11/30 00:27:12:1383] N:  Listening on port: 7681
+[    3.439522] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000200
+[    3.441054] CPU: 0 PID: 578 Comm: init Not tainted 5.10.225 #1
+[    3.442185] Call Trace:
+[    3.442730]  show_stack+0x3d/0x43
+[    3.443432]  dump_stack+0x5e/0x86
+[    3.444273]  panic+0x109/0x2cd
+[    3.444870]  do_exit.cold+0x15/0xb0
+[    3.445562]  do_group_exit+0x36/0xa0
+[    3.446268]  get_signal+0x149/0x7e0
+[    3.446906]  arch_do_signal_or_restart+0xe3/0x100
+[    3.447892]  ? __schedule+0x1ec/0x660
+[    3.448547]  ? __set_current_blocked+0x36/0x50
+[    3.449339]  exit_to_user_mode_prepare+0x97/0x110
+[    3.450168]  syscall_exit_to_user_mode+0x27/0xf0
+[    3.450977]  do_syscall_64+0x45/0x50
+[    3.451696]  entry_SYSCALL_64_after_hwframe+0x67/0xd1
+[    3.452602] RIP: 0033:0x476ece
+[    3.453168] Code: 24 28 44 8b 44 24 2c e9 70 ff ff ff cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc 49 89 f2 48 89 fa 48 89 ce 48 89 df 0f 05 <48> 3d 01 f0 ff ff 76 15 48 f7 d8 48 89 c1 48 c7 c0 ff ff ff ff 48
+[    3.456359] RSP: 002b:000000c000035538 EFLAGS: 00000202 ORIG_RAX: 00000000000000f7
+[    3.457656] RAX: fffffffffffffe00 RBX: 0000000000000003 RCX: 0000000000476ece
+[    3.458932] RDX: 000000c000035628 RSI: 000000000000000f RDI: 0000000000000003
+[    3.460131] RBP: 000000c000035578 R08: 000000c0000d6090 R09: 0000000000000000
+[    3.461290] R10: 0000000000000004 R11: 0000000000000202 R12: 000000c0000d6090
+[    3.462492] R13: 0000000000000000 R14: 000000c0000e8380 R15: 3fffffffffffffff
+[    3.463939] Kernel Offset: disabled
+[    3.464561] Rebooting in 1 seconds..
+2026-11-30T03:27:16.312795829 [anonymous-instance:main] Vmm is stopping.
+2026-11-30T03:27:16.313136487 [anonymous-instance:main] Killing vCPU threads
+2026-11-30T03:27:16.339223593 [anonymous-instance:main] Firecracker exiting successfully. exit_code=0
