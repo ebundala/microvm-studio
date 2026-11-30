@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,8 +24,16 @@ public sealed class HelperClient(
 
     private GrpcChannel? _channel;
     private VmHelper.VmHelperClient? _client;
+    private CancellationTokenSource? _lease;
+
+    /// Identifies this app process to the helper's lease tracking.
+    private readonly string _clientId = Guid.NewGuid().ToString("N");
 
     public bool IsConnected { get; private set; }
+
+    /// Whether the helper should keep running after this app closes. Set from
+    /// the saved preference at start-up (see HelperPreferences).
+    public bool KeepRunning { get; set; }
 
     /// <summary>Raised whenever connectivity changes, so the UI can show a banner.</summary>
     public event Action<bool>? ConnectionChanged;
@@ -68,6 +77,7 @@ public sealed class HelperClient(
             var pong = await Client.PingAsync(new Empty(),
                 deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: ct);
             SetConnected(true);
+            StartLease();
             logger.LogInformation(
                 "Helper connected: version={Version} firecracker={Fc} jailer={Jailer} kvm={Kvm} cgroup2={Cg} egress={Egress}",
                 pong.Version, pong.FirecrackerPresent, pong.JailerPresent,
@@ -82,11 +92,102 @@ public sealed class HelperClient(
         }
     }
 
+    /// <summary>
+    /// Holds an Attach stream open for as long as this app is connected. The
+    /// helper exits when its last client is gone (see ClientLeases in the
+    /// helper), so this is what keeps it alive, and what lets it go when the
+    /// app crashes. Idempotent; restarted by the next ConnectAsync after a drop.
+    /// </summary>
+    private void StartLease()
+    {
+        CancellationTokenSource lease;
+        VmHelper.VmHelperClient client;
+        lock (_gate)
+        {
+            if (_lease is not null || _client is null) return;
+            lease = _lease = new CancellationTokenSource();
+            client = _client;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var call = client.Attach(
+                    new AttachRequest { ClientId = _clientId, KeepRunning = KeepRunning },
+                    cancellationToken: lease.Token);
+                await foreach (var _ in call.ResponseStream.ReadAllAsync(lease.Token)) { }
+            }
+            catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
+            {
+                logger.LogInformation("The running helper predates client leases; it will not exit with the app.");
+            }
+            catch (Exception ex) when (ex is RpcException or OperationCanceledException or IOException)
+            {
+                // Helper went away or we are leaving; the next connect re-attaches.
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_lease, lease)) _lease = null;
+                }
+                lease.Dispose();
+            }
+        });
+    }
+
+    /// <summary>Changes whether the helper keeps running after this app closes.</summary>
+    public async Task SetKeepRunningAsync(bool keep, CancellationToken ct = default)
+    {
+        KeepRunning = keep;
+        if (!IsConnected) return;   // sent with the next Attach instead
+        try
+        {
+            await Client.UpdateAttachAsync(new AttachRequest { ClientId = _clientId, KeepRunning = keep },
+                deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: ct);
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
+        {
+            // Older helper without leases: nothing to update.
+        }
+    }
+
+    /// <summary>
+    /// Tells the helper this app is closing. Without KeepRunning it exits right
+    /// away. Best effort and bounded: closing the app must not hang on it.
+    /// </summary>
+    public void Detach()
+    {
+        VmHelper.VmHelperClient? client;
+        lock (_gate) client = _client;
+        if (client is not null && IsConnected)
+        {
+            try
+            {
+                client.Detach(new DetachRequest { ClientId = _clientId },
+                    deadline: DateTime.UtcNow.AddSeconds(2));
+            }
+            catch (RpcException)
+            {
+                // Gone already, or an older helper without leases.
+            }
+        }
+
+        lock (_gate)
+        {
+            _lease?.Cancel();
+            _lease = null;
+        }
+    }
+
     /// <summary>Drops the channel so the next ConnectAsync builds a fresh one.</summary>
     public void Reset()
     {
         lock (_gate)
         {
+            _lease?.Cancel();
+            _lease = null;
             _channel?.Dispose();
             _channel = null;
             _client = null;

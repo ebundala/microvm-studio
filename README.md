@@ -32,6 +32,9 @@ The app runs as you. Creating network interfaces and launching jailed VMs needs 
 helper does just those things, started through polkit when the app needs it (you are asked for your
 password). polkit only runs programs from a root-owned system path, so the helper has to be
 installed once. The `.deb` does it for you; the AppImage and tarball use the command above.
+The helper stops when you close the app, so no root process is left running. To skip the password
+prompt on the next launch, tick **Keep the helper running after I close MicroVM Studio** on the
+**Host** page. Your VMs keep running either way.
 `--uninstall-helper` (AppImage) or `sudo ./install-helper.sh --uninstall` (tarball) removes it.
 Your images and disks in `/var/lib/microvm-studio` are always kept.
 

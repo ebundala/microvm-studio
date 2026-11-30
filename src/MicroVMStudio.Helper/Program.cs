@@ -30,6 +30,7 @@ builder.Services.AddSingleton<DiskOperations>();
 builder.Services.AddSingleton<JailerOperations>();
 builder.Services.AddSingleton<FirecrackerApiProxy>();
 builder.Services.AddSingleton<ImageOperations>();
+builder.Services.AddSingleton<ClientLeases>();
 builder.Services.AddHostedService<HostNetworkingInitializer>();
 
 var app = builder.Build();
@@ -76,6 +77,14 @@ app.Lifetime.ApplicationStarted.Register(() =>
     }
 
     log.LogInformation("MicroVM Studio helper listening on {Path}", socketPath);
+
+    // Launched by the app through pkexec: if the app never attaches (it died
+    // during start-up), do not stay behind as an idle root process. A helper
+    // started by hand with sudo waits for its first client however long.
+    if (Environment.GetEnvironmentVariable("PKEXEC_UID") is not null)
+    {
+        app.Services.GetRequiredService<ClientLeases>().StartNeverAttachedTimer();
+    }
 });
 
 app.Lifetime.ApplicationStopped.Register(() =>

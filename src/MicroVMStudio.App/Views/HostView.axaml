@@ -72,6 +72,14 @@
                     <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
                                Text="If pkexec found no polkit agent to prompt with, start the helper by hand and press Reconnect:" />
                     <SelectableTextBlock Text="{Binding ManualStartCommand}" Classes="value" />
+
+                    <StackPanel Spacing="2" Margin="0,6,0,0">
+                        <CheckBox IsChecked="{Binding KeepHelperRunning}"
+                                  Content="Keep the helper running after I close MicroVM Studio" />
+                        <TextBlock Margin="28,0,0,0" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Mvm.TextTertiary}"
+                                   Text="Off: the helper stops when the app closes, so no root process is left behind. On: it stays running, and the next launch connects to it without asking for your password. Your VMs keep running either way." />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

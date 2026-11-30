@@ -59,6 +59,7 @@ public static class StudioHost
 
         builder.Services.AddSingleton<HelperClient>();
         builder.Services.AddSingleton<HelperSupervisor>();
+        builder.Services.AddSingleton<HelperPreferences>();
 
         builder.Services.AddSingleton<ResourceAllocator>();
         builder.Services.AddSingleton<SecretsProtector>();

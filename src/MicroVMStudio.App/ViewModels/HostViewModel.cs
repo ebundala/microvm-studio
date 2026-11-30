@@ -38,6 +38,12 @@ public partial class HostViewModel : ViewModelBase
     [ObservableProperty] public partial string? AdoptionSummary { get; set; }
     [ObservableProperty] public partial bool Reclaiming { get; set; }
 
+    /// Off: the helper exits when the app closes. On: it stays for the next
+    /// launch, saving a password prompt.
+    [ObservableProperty] public partial bool KeepHelperRunning { get; set; }
+    private readonly HelperPreferences _preferences;
+    private bool _loadingPreferences;
+
     public ObservableCollection<string> HelperOutput { get; } = [];
     public ObservableCollection<string> OrphanVeths { get; } = [];
     public ObservableCollection<OrphanChroot> OrphanChroots { get; } = [];
@@ -65,6 +71,11 @@ public partial class HostViewModel : ViewModelBase
         _options = services.GetRequiredService<IOptions<StudioOptions>>().Value;
         _reconnect = reconnect;
         OrphanDisks = new OrphanDisksViewModel(services);
+
+        _preferences = services.GetRequiredService<HelperPreferences>();
+        _loadingPreferences = true;
+        KeepHelperRunning = _preferences.KeepRunning;
+        _loadingPreferences = false;
 
         _supervisor.OutputReceived += line => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -159,6 +170,25 @@ public partial class HostViewModel : ViewModelBase
         finally
         {
             Reclaiming = false;
+        }
+    }
+
+    partial void OnKeepHelperRunningChanged(bool value)
+    {
+        if (_loadingPreferences) return;
+        _ = SaveKeepHelperRunningAsync(value);
+    }
+
+    private async Task SaveKeepHelperRunningAsync(bool value)
+    {
+        try
+        {
+            await _preferences.SetKeepRunningAsync(value);
+            Error = null;
+        }
+        catch (Exception ex)
+        {
+            Error = $"Could not save the helper setting: {ex.Message}";
         }
     }
 

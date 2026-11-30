@@ -34,6 +34,8 @@ sealed class Program
             // proxy port is a startup error the user sees, rather than an
             // exception swallowed by a fire-and-forget background task.
             StudioHost.InitializeDatabaseAsync(Host).GetAwaiter().GetResult();
+            // Before the first helper connect, which sends it to the helper.
+            Host.Services.GetRequiredService<HelperPreferences>().LoadAsync().GetAwaiter().GetResult();
             Host.StartAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex)

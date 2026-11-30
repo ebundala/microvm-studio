@@ -15,8 +15,56 @@ public sealed class VmHelperService(
     JailerOperations jailer,
     FirecrackerApiProxy fcApi,
     ImageOperations images,
+    ClientLeases leases,
+    IHostApplicationLifetime lifetime,
     ILogger<VmHelperService> logger) : VmHelper.VmHelperBase
 {
+    // ── client lease ────────────────────────────────────────────────────────
+
+    public override async Task Attach(
+        AttachRequest request, IServerStreamWriter<AttachEvent> responseStream, ServerCallContext context)
+    {
+        if (string.IsNullOrEmpty(request.ClientId))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "client_id is required"));
+        }
+
+        leases.Attach(request.ClientId, request.KeepRunning);
+        try
+        {
+            await responseStream.WriteAsync(new AttachEvent { Message = "attached" });
+            // Held open until the client goes away, or the helper itself stops
+            // (so shutdown never waits on an open lease).
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(
+                context.CancellationToken, lifetime.ApplicationStopping);
+            await Task.Delay(Timeout.Infinite, either.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // client gone, or helper stopping
+        }
+        catch (IOException)
+        {
+            // stream broke
+        }
+        finally
+        {
+            leases.Leave(request.ClientId, detached: false);
+        }
+    }
+
+    public override Task<Empty> UpdateAttach(AttachRequest request, ServerCallContext context)
+    {
+        leases.Update(request.ClientId, request.KeepRunning);
+        return Task.FromResult(new Empty());
+    }
+
+    public override Task<Empty> Detach(DetachRequest request, ServerCallContext context)
+    {
+        leases.Leave(request.ClientId, detached: true);
+        return Task.FromResult(new Empty());
+    }
+
     public override async Task<PingResponse> Ping(Empty request, ServerCallContext context)
     {
         var egress = await netns.DetectEgressInterfaceAsync(context.CancellationToken);

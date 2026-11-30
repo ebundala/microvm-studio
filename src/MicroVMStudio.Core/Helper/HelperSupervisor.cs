@@ -268,6 +268,20 @@ public sealed class HelperSupervisor(
             stop = _stopRequested;
         }
 
+        // Tell the helper this app is leaving. It exits now, unless the user
+        // chose to keep it running (Host page), in which case it stays for the
+        // next launch.
+        client.Detach();
+
+        if (client.KeepRunning)
+        {
+            // Leave it be: no cancel, no wait. The supervising thread must not
+            // hold the process open either, so let it end with the process.
+            if (thread is { IsAlive: true }) thread.IsBackground = true;
+            logger.LogInformation("Leaving the helper running, as chosen on the Host page.");
+            return;
+        }
+
         // Not under _gate: the supervisor thread takes _gate in its finally, so
         // joining it while holding the lock would deadlock.
         try
@@ -278,9 +292,9 @@ public sealed class HelperSupervisor(
                 thread.Join(TimeSpan.FromSeconds(2));
             }
 
-            // The thread has ended, so the kernel has sent the helper SIGTERM.
-            // Wait for it to finish its graceful shutdown. If it doesn't, the
-            // process can still exit; the next launch reconnects to it.
+            // The helper was told to exit by Detach above. Wait for it to finish
+            // its graceful shutdown. If it doesn't, the process can still exit;
+            // a helper with no client exits by itself shortly after.
             if (proc is { HasExited: false } && !proc.WaitForExit(5000))
             {
                 logger.LogWarning(

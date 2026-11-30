@@ -20,6 +20,14 @@ service VmHelper {
   // ── Liveness ──
   rpc Ping (Empty) returns (PingResponse);
 
+  // Client lease. The app holds Attach open for as long as it runs; the helper
+  // exits once its last client is gone, unless that client asked to keep it
+  // running. A dropped stream (app crashed or was killed) counts as gone after
+  // a short grace period; Detach is the app closing normally.
+  rpc Attach (AttachRequest) returns (stream AttachEvent);
+  rpc UpdateAttach (AttachRequest) returns (Empty);
+  rpc Detach (DetachRequest) returns (Empty);
+
   // ── Host bridge / per-VM netns / veth ──
   rpc EnsureHostBridge (EnsureHostBridgeRequest) returns (EnsureHostBridgeResponse);
   rpc DestroyHostBridge (DestroyHostBridgeRequest) returns (Empty);
@@ -301,4 +309,18 @@ message ListJailerChrootsResponse {
 message JailerChroot {
   string vm_id = 1;          // directory name under {chroot_base_dir}/firecracker/
   int64 size_bytes = 2;      // recursive size of the whole per-VM chroot tree
+}
+
+// ── Client lease ──
+message AttachRequest {
+  string client_id = 1;
+  bool keep_running = 2;   // keep the helper running after this client leaves
+}
+
+message AttachEvent {
+  string message = 1;      // first event confirms the lease; none are needed after
+}
+
+message DetachRequest {
+  string client_id = 1;
 }
