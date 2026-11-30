@@ -23,14 +23,12 @@ namespace MicroVMStudio.App.ViewModels;
 public partial class DisksViewModel(IServiceProvider services) : ViewModelBase
 {
     private readonly VmManager _manager = services.GetRequiredService<VmManager>();
-    private readonly HelperClient _helper = services.GetRequiredService<HelperClient>();
-    private readonly StudioOptions _options =
-        services.GetRequiredService<IOptions<StudioOptions>>().Value;
 
     [ObservableProperty] public partial string? Error { get; set; }
 
     public ObservableCollection<DiskRowViewModel> Disks { get; } = [];
-    public ObservableCollection<UntrackedFileViewModel> UntrackedFiles { get; } = [];
+    /// Orphaned disks and files with no record, with a per-disk delete.
+    public OrphanDisksViewModel OrphanDisks { get; } = new(services);
 
     [RelayCommand]
     public async Task RefreshAsync()
@@ -42,19 +40,7 @@ public partial class DisksViewModel(IServiceProvider services) : ViewModelBase
             Disks.Clear();
             foreach (var disk in disks) Disks.Add(new DiskRowViewModel(disk));
 
-            UntrackedFiles.Clear();
-            if (!_helper.IsConnected) return;
-
-            var known = disks.Select(d => d.PathOnHost).ToHashSet(StringComparer.Ordinal);
-            var onHost = await _helper.Client.ListDiskFilesAsync(new ListDiskFilesRequest
-            {
-                DisksDir = _options.DisksDir,
-            });
-
-            foreach (var file in onHost.Files.Where(f => !known.Contains(f.PathOnHost)))
-            {
-                UntrackedFiles.Add(new UntrackedFileViewModel(file.PathOnHost, file.SizeBytes));
-            }
+            await OrphanDisks.RefreshAsync();
 
             Error = null;
         }
@@ -74,17 +60,4 @@ public sealed class DiskRowViewModel(VmDisk disk)
     public string? VmId { get; } = disk.VmId;
     public string CreatedAt { get; } = disk.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     public bool IsOrphaned => State == DiskState.Orphaned;
-}
-
-/// <summary>
-/// A file in the disks directory with no database row. Size is real on-disk
-/// usage, not the provisioned size — these images are sparse, so the logical
-/// size grossly overstates what deleting one actually frees.
-/// </summary>
-public sealed class UntrackedFileViewModel(string path, long sizeBytes)
-{
-    public string Path { get; } = path;
-    public string Size { get; } = sizeBytes >= 1L << 30
-        ? $"{sizeBytes / (double)(1L << 30):0.#} GiB"
-        : $"{sizeBytes / (double)(1L << 20):0.#} MiB";
 }

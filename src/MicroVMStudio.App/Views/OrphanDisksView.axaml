@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MicroVMStudio.App.ViewModels"
+             xmlns:app="using:MicroVMStudio.App"
+             x:Class="MicroVMStudio.App.Views.OrphanDisksView"
+             x:DataType="vm:OrphanDisksViewModel">
+    <StackPanel Spacing="6">
+        <TextBlock Text="No orphaned disks." FontSize="12" Foreground="{DynamicResource Mvm.TextSecondary}"
+                   IsVisible="{Binding !Items.Count}" />
+
+        <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OrphanDiskRowViewModel">
+                    <Border BorderBrush="{DynamicResource Mvm.Divider}" BorderThickness="0,1,0,0" Padding="0,8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <StackPanel Spacing="2">
+                                <SelectableTextBlock Text="{Binding Path}" FontFamily="monospace" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock FontSize="12">
+                                    <Run Text="{Binding SizeLabel}" />
+                                    <Run Text="  " />
+                                    <Run Text="{Binding CreatedLabel}" Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                </TextBlock>
+                                <TextBlock Text="{Binding Kind}" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource Mvm.TextSecondary}" />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mvm.Danger}"
+                                           IsVisible="{Binding Confirming}"
+                                           Text="Deleting erases everything on this disk. This cannot be undone." />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                <Button Content="Delete…" IsVisible="{Binding NotConfirming}"
+                                        Command="{Binding $parent[ItemsControl].((vm:OrphanDisksViewModel)DataContext).AskDeleteCommand}"
+                                        CommandParameter="{Binding}" />
+                                <Button Content="Delete disk" Classes="danger" IsVisible="{Binding Confirming}"
+                                        IsEnabled="{Binding !Deleting}"
+                                        Background="{DynamicResource Mvm.ErrorBackground}" Foreground="{DynamicResource Mvm.ErrorForeground}"
+                                        Command="{Binding $parent[ItemsControl].((vm:OrphanDisksViewModel)DataContext).ConfirmDeleteCommand}"
+                                        CommandParameter="{Binding}" />
+                                <Button Content="Cancel" IsVisible="{Binding Confirming}" IsEnabled="{Binding !Deleting}"
+                                        Command="{Binding $parent[ItemsControl].((vm:OrphanDisksViewModel)DataContext).CancelDeleteCommand}"
+                                        CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Background="{DynamicResource Mvm.ErrorBackground}" Padding="10,6" CornerRadius="4"
+                IsVisible="{Binding Error, Converter={x:Static app:Converters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Mvm.ErrorForeground}" TextWrapping="Wrap" />
+        </Border>
+    </StackPanel>
+</UserControl>

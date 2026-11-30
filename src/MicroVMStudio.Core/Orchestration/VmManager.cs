@@ -365,6 +365,84 @@ public sealed partial class VmManager(
         }, ct);
     }
 
+    // ── Orphaned disks ──────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Disks no VM uses: rows left Orphaned by deleting a VM with "keep disk",
+    /// and .img files in the disks directory that have no row at all (a delete
+    /// that failed half way, or a database that was reset). Both hold whatever
+    /// the VM wrote, so they are listed for the user to decide, never removed
+    /// in bulk. <see cref="OrphanDisk.UsedBytes"/> is the real space taken on
+    /// the host (the files are sparse).
+    /// </summary>
+    public async Task<IReadOnlyList<OrphanDisk>> FindOrphanDisksAsync(CancellationToken ct = default)
+    {
+        List<VmDisk> rows;
+        HashSet<string> inUse;
+        using (var scope = scopes.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+            rows = await db.Disks.AsNoTracking().ToListAsync(ct);
+            inUse = (await db.Vms.AsNoTracking().Select(v => v.DiskId).ToListAsync(ct)).ToHashSet();
+        }
+
+        var used = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (helper.IsConnected)
+        {
+            var files = await helper.Client.ListDiskFilesAsync(
+                new Mvm.Helper.V1.ListDiskFilesRequest { DisksDir = _options.DisksDir }, cancellationToken: ct);
+            foreach (var f in files.Files) used[f.PathOnHost] = f.SizeBytes;
+        }
+
+        var orphans = rows
+            .Where(d => d.State == DiskState.Orphaned && !inUse.Contains(d.Id))
+            .Select(d => new OrphanDisk(d.Id, d.PathOnHost, d.SizeGib,
+                used.GetValueOrDefault(d.PathOnHost), d.CreatedAt, FileExists: used.ContainsKey(d.PathOnHost)))
+            .ToList();
+
+        var known = rows.Select(d => d.PathOnHost).ToHashSet(StringComparer.Ordinal);
+        orphans.AddRange(used
+            .Where(f => !known.Contains(f.Key))
+            .Select(f => new OrphanDisk(null, f.Key, null, f.Value, null, FileExists: true)));
+
+        return orphans;
+    }
+
+    /// <summary>
+    /// Permanently deletes an orphaned disk. The row goes first, in the same
+    /// write that re-checks that no VM has adopted it meanwhile; then the file.
+    /// If removing the file fails it shows up again as an untracked file and
+    /// can be deleted from there.
+    /// </summary>
+    public async Task DeleteOrphanDiskAsync(OrphanDisk disk, CancellationToken ct = default)
+    {
+        await writer.WriteAsync(async (db, c) =>
+        {
+            if (disk.DiskId is { } id)
+            {
+                var row = await db.Disks.FirstOrDefaultAsync(d => d.Id == id, c);
+                if (row is null) return;   // already gone
+                if (row.State != DiskState.Orphaned || await db.Vms.AnyAsync(v => v.DiskId == id, c))
+                {
+                    throw new InvalidOperationException("That disk is in use by a VM now; it was not deleted.");
+                }
+                db.Disks.Remove(row);
+                await db.SaveChangesAsync(c);
+            }
+            else if (await db.Disks.AnyAsync(d => d.PathOnHost == disk.Path, c))
+            {
+                throw new InvalidOperationException("That file belongs to a disk the app knows about; it was not deleted.");
+            }
+        }, ct);
+
+        await helper.Client.DeleteDiskImageAsync(new Mvm.Helper.V1.DeleteDiskImageRequest
+        {
+            TraceId = Guid.NewGuid().ToString("N")[..12],
+            DiskId = disk.DiskId ?? "",
+            PathOnHost = disk.Path,
+        }, cancellationToken: ct);
+    }
+
     // ── Secrets ─────────────────────────────────────────────────────────────
 
     /// <summary>Keys only. Values are never read back into the UI once written.</summary>
@@ -541,3 +619,7 @@ public sealed record CreateVmRequest
 public sealed record SecretSummary(string Id, string Key, DateTime UpdatedAt);
 
 public sealed record EgressRuleInput(string Cidr, EgressEffect Effect, int Priority);
+
+/// <summary>A disk no VM uses. DiskId is null for a file with no database row.</summary>
+public sealed record OrphanDisk(
+    string? DiskId, string Path, int? SizeGib, long UsedBytes, DateTime? CreatedAt, bool FileExists);

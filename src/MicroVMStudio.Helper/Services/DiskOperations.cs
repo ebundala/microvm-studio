@@ -24,22 +24,12 @@ public sealed class DiskOperations(Shell shell, IConfiguration config, ILogger<D
     /// </summary>
     public async Task<ResizeDiskImageResponse> ResizeDiskImageAsync(ResizeDiskImageRequest req, CancellationToken ct)
     {
-        var path = Path.GetFullPath(req.PathOnHost);
-        if (!string.Equals(Path.GetDirectoryName(path), _disksDir, StringComparison.Ordinal)
-            || !path.EndsWith(".img", StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException($"{req.PathOnHost} is not a disk in {_disksDir}.");
-        }
-
+        var path = CheckDiskPath(req.PathOnHost);
         var info = new FileInfo(path);
         if (!info.Exists)
         {
             throw new InvalidOperationException(
                 $"Disk file {path} does not exist yet; it is created at the next boot.");
-        }
-        if (info.LinkTarget is not null)
-        {
-            throw new UnauthorizedAccessException($"{path} is a symbolic link; refusing to resize it.");
         }
         if (req.NewSizeGib is < 1 or > 1024)
         {
@@ -125,6 +115,27 @@ public sealed class DiskOperations(Shell shell, IConfiguration config, ILogger<D
             req.DiskId, path, req.SizeGib, req.OwnerUid, req.OwnerGid, req.TraceId);
     }
 
+    /// <summary>
+    /// Root acts on disk paths the unprivileged app names, so every destructive
+    /// disk operation accepts only a .img file directly inside the disks
+    /// directory: no "..", no other directory, and not a symbolic link (which
+    /// could point anywhere). Returns the normalized path.
+    /// </summary>
+    private string CheckDiskPath(string requested)
+    {
+        var path = Path.GetFullPath(requested);
+        if (!string.Equals(Path.GetDirectoryName(path), _disksDir, StringComparison.Ordinal)
+            || !path.EndsWith(".img", StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException($"{requested} is not a disk in {_disksDir}.");
+        }
+        if (new FileInfo(path).LinkTarget is not null)
+        {
+            throw new UnauthorizedAccessException($"{path} is a symbolic link; refusing to touch it.");
+        }
+        return path;
+    }
+
     public async Task LinkDiskIntoChrootAsync(LinkDiskIntoChrootRequest req, CancellationToken ct)
     {
         var rootDir = req.ChrootRootPath;
@@ -161,7 +172,9 @@ public sealed class DiskOperations(Shell shell, IConfiguration config, ILogger<D
 
     public async Task DeleteDiskImageAsync(DeleteDiskImageRequest req, CancellationToken ct)
     {
-        if (!File.Exists(req.PathOnHost)) return;
+        var path = CheckDiskPath(req.PathOnHost);
+        if (!File.Exists(path)) return;
+        req.PathOnHost = path;
 
         if (req.SecureOverwrite)
         {

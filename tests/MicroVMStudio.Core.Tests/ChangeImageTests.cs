@@ -36,6 +36,7 @@ public sealed class ChangeImageTests : IAsyncLifetime
             Image("new", ImageKind.Rootfs, "alpine"),
             Image("gone", ImageKind.Rootfs, "ubuntu", fileExists: false));
         db.Disks.Add(new VmDisk { Id = "d1", PathOnHost = Path.Combine(_dir.FullName, "d1.img"), SizeGib = 1, CreatedAt = DateTime.UtcNow });
+        db.Disks.Add(new VmDisk { Id = "orphan", PathOnHost = Path.Combine(_dir.FullName, "orphan.img"), SizeGib = 3, State = DiskState.Orphaned, CreatedAt = DateTime.UtcNow });
         db.Vms.Add(new Vm
         {
             Id = "vm1", Name = "dev", Status = VmStatus.Stopped, DesiredStatus = VmDesiredStatus.Stopped,
@@ -162,5 +163,43 @@ public sealed class ChangeImageTests : IAsyncLifetime
         await SetStatus(VmStatus.Running, VmDesiredStatus.Running);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Manager.ResizeDiskAsync("vm1", 8));
         Assert.Equal(1, await DiskSize());
+    }
+
+    // ── orphaned disks (no helper connected: database side only) ──
+
+    [Fact]
+    public async Task Orphaned_disk_is_listed_and_the_one_in_use_is_not()
+    {
+        var orphans = await Manager.FindOrphanDisksAsync();
+        var only = Assert.Single(orphans);
+        Assert.Equal("orphan", only.DiskId);
+        Assert.Equal(3, only.SizeGib);
+    }
+
+    [Fact]
+    public async Task Disk_adopted_meanwhile_is_not_deleted()
+    {
+        var listed = Assert.Single(await Manager.FindOrphanDisksAsync());
+        using (var scope = _host.Services.CreateScope())
+        {
+            // A new VM adopts the disk after the list was shown.
+            var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+            var disk = await db.Disks.SingleAsync(d => d.Id == "orphan");
+            disk.State = DiskState.InUse;
+            await db.SaveChangesAsync();
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Manager.DeleteOrphanDiskAsync(listed));
+        Assert.Contains("in use", ex.Message);
+        using var check = _host.Services.CreateScope();
+        Assert.True(await check.ServiceProvider.GetRequiredService<StudioDbContext>().Disks.AnyAsync(d => d.Id == "orphan"));
+    }
+
+    [Fact]
+    public async Task File_that_belongs_to_a_recorded_disk_is_not_deleted_as_untracked()
+    {
+        var bogus = new OrphanDisk(null, Path.Combine(_dir.FullName, "d1.img"), null, 0, null, FileExists: true);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Manager.DeleteOrphanDiskAsync(bogus));
+        Assert.Contains("knows about", ex.Message);
     }
 }

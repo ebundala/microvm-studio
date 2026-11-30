@@ -143,7 +143,7 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
 
         var disks = new DisksViewModel(host.Services);
         Run(disks.RefreshAsync);
-        disks.UntrackedFiles.Add(new UntrackedFileViewModel("/var/lib/microvm-studio/disks/0aa137ab.img", 312_000_000));
+        SampleOrphans(disks.OrphanDisks);
         disks.Error = "Example error: could not list disk files.";
         ShotView($"audit-disks-{suffix}.png", 1180, 600, new DisksView { DataContext = disks });
 
@@ -178,6 +178,7 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         hostPage.AdoptionSummary = "Example: adopted 2 running VMs from the last session.";
         hostPage.Error = "Example error: helper did not answer.";
         hostPage.OrphanVeths.Add("veth-mvm-1a2b3c");
+        SampleOrphans(hostPage.OrphanDisks);
         ShotView($"audit-host-{suffix}.png", 1180, 1100, new HostView { DataContext = hostPage });
     }
 }
@@ -232,6 +233,15 @@ static void Run(Func<Task> work)
         Thread.Sleep(10);
     }
     task.GetAwaiter().GetResult();
+}
+
+static void SampleOrphans(OrphanDisksViewModel target)
+{
+    target.Items.Clear();
+    target.Items.Add(new OrphanDiskRowViewModel(new MicroVMStudio.Core.Orchestration.OrphanDisk(
+        "d1", "/var/lib/microvm-studio/disks/0aa137ab-0c7f-4ac1-8e2f-41a5d29fbcfe.img", 5, 142_000_000, DateTime.UtcNow.AddDays(-1), true)));
+    target.Items.Add(new OrphanDiskRowViewModel(new MicroVMStudio.Core.Orchestration.OrphanDisk(
+        null, "/var/lib/microvm-studio/disks/7c1e90aa-55d1-4c6e-9a2f-3b8d7e6f1a20.img", null, 312_000_000, null, true)) { Confirming = true });
 }
 
 void ShotView(string file, int width, int height, Control view)

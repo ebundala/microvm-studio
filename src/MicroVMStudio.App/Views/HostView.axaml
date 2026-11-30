@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MicroVMStudio.App.ViewModels"
+             xmlns:views="using:MicroVMStudio.App.Views"
              xmlns:app="using:MicroVMStudio.App"
              xmlns:orch="using:MicroVMStudio.Core.Orchestration"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -118,9 +119,9 @@
                     </Grid>
 
                     <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
-                               Text="Network namespaces, veth pairs and jailer chroots on this host with no matching VM. Reclaiming is never automatic — an orphan can also mean the database was lost while VMs kept running." />
+                               Text="Network namespaces, veth pairs and jailer chroots on this host with no matching VM. Reclaim removes these. It is never automatic — an orphan can also mean the database was lost while VMs kept running." />
 
-                    <TextBlock Text="No orphaned resources." Classes="label"
+                    <TextBlock Text="No orphaned network or jail leftovers." Classes="label"
                                IsVisible="{Binding !HasOrphans}" />
 
                     <StackPanel Spacing="4" IsVisible="{Binding OrphanVeths.Count}">
@@ -147,6 +148,13 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="4" Margin="0,8,0,0">
+                        <TextBlock Text="Orphaned disks" FontWeight="SemiBold" />
+                        <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
+                                   Text="Disks no VM uses. They hold what a deleted VM wrote, so Reclaim leaves them alone: delete each one yourself, or attach it to a new VM (New VM → adopt an orphaned disk)." />
+                        <views:OrphanDisksView DataContext="{Binding OrphanDisks}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

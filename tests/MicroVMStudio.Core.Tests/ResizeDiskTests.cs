@@ -124,4 +124,32 @@ public sealed class ResizeDiskTests : IDisposable
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Resize(Path.Combine(_disks, "none.img"), 2));
         Assert.Contains("next boot", ex.Message);
     }
+
+    // ── delete: same path rules ──
+
+    private Task Delete(string path) =>
+        _ops.DeleteDiskImageAsync(new DeleteDiskImageRequest { DiskId = "d", PathOnHost = path }, default);
+
+    [Fact]
+    public async Task Delete_removes_a_disk_file()
+    {
+        var path = NewDisk("old.img", 1);
+        await Delete(path);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Delete_refuses_paths_outside_the_disks_directory_and_symlinks()
+    {
+        var outside = Path.Combine(_base.FullName, "precious.img");
+        File.WriteAllText(outside, "keep me");
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Delete(outside));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Delete(Path.Combine(_disks, "..", "precious.img")));
+
+        var link = Path.Combine(_disks, "link.img");
+        File.CreateSymbolicLink(link, outside);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Delete(link));
+
+        Assert.Equal("keep me", File.ReadAllText(outside));
+    }
 }

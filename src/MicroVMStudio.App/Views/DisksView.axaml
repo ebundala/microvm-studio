@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MicroVMStudio.App.ViewModels"
+             xmlns:views="using:MicroVMStudio.App.Views"
              xmlns:app="using:MicroVMStudio.App"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -53,24 +54,12 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Background="{DynamicResource Mvm.WarningBackground}" CornerRadius="6" Padding="14" Margin="0,12,0,0"
-                IsVisible="{Binding UntrackedFiles.Count}">
-            <StackPanel Spacing="8">
-                <TextBlock Text="Files with no database row" FontWeight="SemiBold" Foreground="{DynamicResource Mvm.WarningForeground}" />
-                <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.WarningForeground}" TextWrapping="Wrap"
-                           Text="Left behind by a delete that failed partway. Sizes are actual on-disk usage — these images are sparse, so a 20 GiB disk may only occupy a few hundred MiB." />
-                <ItemsControl ItemsSource="{Binding UntrackedFiles}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:UntrackedFileViewModel">
-                            <Grid ColumnDefinitions="*,120" Margin="0,2">
-                                <TextBlock Text="{Binding Path}" FontFamily="monospace" FontSize="11"
-                                           Foreground="{DynamicResource Mvm.WarningForeground}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="11"
-                                           Foreground="{DynamicResource Mvm.WarningForeground}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+        <Border Grid.Row="2" Background="{DynamicResource Mvm.CardBackground}" CornerRadius="6" Padding="14" Margin="0,12,0,0">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Orphaned disks" FontWeight="SemiBold" />
+                <TextBlock FontSize="11" Foreground="{DynamicResource Mvm.TextTertiary}" TextWrapping="Wrap"
+                           Text="Disks no VM uses, including files with no record. Delete one to free its space, or attach it to a new VM instead. Sizes used on the host are real usage: these files are sparse." />
+                <views:OrphanDisksView DataContext="{Binding OrphanDisks}" />
             </StackPanel>
         </Border>
 

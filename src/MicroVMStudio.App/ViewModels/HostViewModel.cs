@@ -51,6 +51,9 @@ public partial class HostViewModel : ViewModelBase
 
     public bool HasOrphans => OrphanVeths.Count > 0 || OrphanChroots.Count > 0;
 
+    /// Listed with their own Delete: Reclaim never touches disks.
+    public OrphanDisksViewModel OrphanDisks { get; }
+
     /// <summary>The exact command to paste when pkexec has no polkit agent to talk to.</summary>
     public string ManualStartCommand => $"sudo {_options.HelperBinaryPath}";
 
@@ -61,6 +64,7 @@ public partial class HostViewModel : ViewModelBase
         _adoption = services.GetRequiredService<HostAdoptionService>();
         _options = services.GetRequiredService<IOptions<StudioOptions>>().Value;
         _reconnect = reconnect;
+        OrphanDisks = new OrphanDisksViewModel(services);
 
         _supervisor.OutputReceived += line => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -105,6 +109,7 @@ public partial class HostViewModel : ViewModelBase
         {
             var report = await _adoption.RunAsync();
             SetOrphans(new OrphanReport(report.OrphanVeths, report.OrphanChroots));
+            await OrphanDisks.RefreshAsync();
 
             AdoptionSummary = report switch
             {
@@ -126,6 +131,7 @@ public partial class HostViewModel : ViewModelBase
         try
         {
             SetOrphans(await _adoption.FindOrphansAsync());
+            await OrphanDisks.RefreshAsync();
             Error = null;
         }
         catch (Exception ex)
