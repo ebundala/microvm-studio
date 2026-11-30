@@ -5,6 +5,7 @@ using MicroVMStudio.Core.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -25,8 +26,15 @@ public static class StudioHost
     {
         var builder = WebApplication.CreateBuilder();
 
-        builder.Services.AddOptions<StudioOptions>().Configure(o => configure?.Invoke(o));
+        // Settings can be overridden from configuration, e.g. the environment
+        // variable Studio__ProxyPort=7100 (the helper reads the same "Studio"
+        // section). Code passed in `configure` wins over both.
+        var section = builder.Configuration.GetSection("Studio");
+        builder.Services.AddOptions<StudioOptions>()
+            .Bind(section)
+            .Configure(o => configure?.Invoke(o));
         var options = new StudioOptions();
+        section.Bind(options);
         configure?.Invoke(options);
 
         builder.WebHost.ConfigureKestrel(k =>

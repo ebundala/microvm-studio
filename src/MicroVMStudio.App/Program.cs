@@ -22,6 +22,10 @@ sealed class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Before anything binds a port: closes an older copy that is still
+        // running (an upgrade), or stops here if this version already is.
+        if (!InstanceGuard.Acquire(AppVersion.Current)) return 0;
+
         try
         {
             Host = StudioHost.Build();
@@ -36,6 +40,7 @@ sealed class Program
         {
             Console.Error.WriteLine($"MicroVM Studio failed to start: {ex.Message}");
             Console.Error.WriteLine(ex);
+            InstanceGuard.Release();
             return 1;
         }
 
@@ -77,15 +82,25 @@ sealed class Program
                 // window closes but the process lives on, still holding the proxy
                 // port — which then fails the next launch with "address in use".
                 Host.Services.GetRequiredService<HelperSupervisor>().Stop();
-                Host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-                // Disposing releases the console lifetime's shutdown block, so
-                // nothing is left waiting on a host that has already stopped.
-                ((IDisposable)Host).Dispose();
+
+                // Run the async stop on the thread pool, not here. This thread is
+                // Avalonia's UI thread and still carries its synchronization
+                // context, which nothing processes once the window has closed:
+                // any await inside StopAsync that resumes on it waits forever,
+                // timeout or not. That deadlock is what kept the process alive.
+                Task.Run(async () =>
+                {
+                    await Host.StopAsync(TimeSpan.FromSeconds(5));
+                    // Disposing releases the console lifetime's shutdown block,
+                    // so nothing is left waiting on a host that has stopped.
+                    await Host.DisposeAsync();
+                }).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Shutdown warning: {ex.Message}");
             }
+            InstanceGuard.Release();
         }
 
         return exitCode;

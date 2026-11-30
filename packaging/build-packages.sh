@@ -125,14 +125,32 @@ if [ "$1" = configure ]; then
 fi
 exit 0
 POSTINST
-cat > "$DEB/DEBIAN/prerm" <<'PRERM'
-#!/bin/sh
-set -e
-# The helper runs from this package; stop it so the files can be replaced.
-# VMs keep running: jailer is reparented to init and the next launch adopts them.
+# preinst runs before the files are replaced, also when upgrading from a version
+# whose prerm did not do this, so it is where a running copy gets closed.
+{
+    printf '#!/bin/sh\nset -e\n'
+    cat "$PKG/deb/stop-running-app.sh"
+    cat <<'PREINST'
+case "$1" in
+    install|upgrade) stop_running_app ;;
+esac
+exit 0
+PREINST
+} > "$DEB/DEBIAN/preinst"
+{
+    printf '#!/bin/sh\nset -e\n'
+    cat "$PKG/deb/stop-running-app.sh"
+    cat <<'PRERM'
+# Close the app first so it can stop its own helper, then make sure the helper
+# is gone so its files can be replaced. VMs keep running: jailer is reparented
+# to init and the next launch adopts them.
+case "$1" in
+    remove|upgrade|deconfigure) stop_running_app ;;
+esac
 pkill -f /usr/libexec/microvm-studio/helper 2>/dev/null || true
 exit 0
 PRERM
+} > "$DEB/DEBIAN/prerm"
 cat > "$DEB/DEBIAN/postrm" <<'POSTRM'
 #!/bin/sh
 set -e
@@ -141,7 +159,7 @@ if [ "$1" = purge ]; then
 fi
 exit 0
 POSTRM
-chmod 755 "$DEB/DEBIAN/postinst" "$DEB/DEBIAN/prerm" "$DEB/DEBIAN/postrm"
+chmod 755 "$DEB/DEBIAN/preinst" "$DEB/DEBIAN/postinst" "$DEB/DEBIAN/prerm" "$DEB/DEBIAN/postrm"
 dpkg-deb --root-owner-group -Zxz --build "$DEB" "$OUT/microvm-studio_${VERSION}_amd64.deb"
 
 echo "==> AppImage"

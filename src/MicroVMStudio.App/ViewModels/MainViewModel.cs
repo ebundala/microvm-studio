@@ -26,10 +26,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] public partial bool Connecting { get; set; }
 
     /// Shown in the sidebar so bug reports can name the build.
-    public string Version { get; } = "v" + (typeof(MainViewModel).Assembly
-        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
-        .FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "dev");
+    public string Version { get; } = "v" + AppVersion.Current;
 
     public VmListViewModel Vms { get; }
     public ImagesViewModel Images { get; }
