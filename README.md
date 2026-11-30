@@ -9,7 +9,13 @@
   get an image, create a VM, open a terminal in it, and reach its web services on localhost.
 </p>
 
-![Images page](docs/screenshots/images-first-run.png)
+<p align="center">
+  <a href="https://ebundala.github.io/microvm-studio/"><b>Website</b></a> ·
+  <a href="https://github.com/ebundala/microvm-studio/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/ebundala/microvm-studio/issues">Report a problem</a>
+</p>
+
+![Virtual machines page with a VM's details open](docs/screenshots/vms-dark.png)
 
 ## Install
 
@@ -44,7 +50,33 @@ Your images and disks in `/var/lib/microvm-studio` are always kept.
    image from the latest release and checks them against its `SHA256SUMS`. No Docker needed.
 2. Open **VMs**, create a VM from that kernel and image, and start it.
 3. Use the VM's terminal, or open its services (a web shell and a file browser come with every
-   image) at `http://127.0.0.1:7000/...`.
+   image) at `http://127.0.0.1:7000/vms/<name>/p/<port>/`.
+
+## Looking after a VM
+
+Everything below lives in the VM's detail pane (select it on **VMs**). A running VM is stopped for
+the change and started again; its name, address, secrets, egress rules and files are kept.
+
+- **Snapshots** tab: take a copy of the VM's disk and images before a risky change, and restore it
+  to go back. Copies take only the space the disk really uses. Deleting a VM deletes its snapshots.
+- **Change image…**: move the VM to a newer build of its image and keep what it installed, or to
+  another distro with a clean disk (picked for you, with a warning, when the distro differs).
+- **Resize disk…**: grow the disk; the filesystem is checked and grown and files stay. Disks
+  only grow.
+- `reboot` inside the VM restarts it and `poweroff` stops it; neither counts as a crash. Images
+  from before 0.1.5 need downloading or rebuilding for this (`reboot -f` works on them already).
+
+<p align="center">
+  <img src="docs/screenshots/snapshots-dark.png" width="420" alt="Snapshots tab">
+  <img src="docs/screenshots/change-image-dark.png" width="420" alt="Change image form">
+</p>
+
+**Host → Host cleanup** lists disks no VM uses (kept from deleted VMs, or files with no record)
+with the space each takes, to delete or to attach to a new VM. **Reclaim** there only removes
+network and jail leftovers, never disks.
+
+Installing a new version closes a running MicroVM Studio first; VMs keep running and the new
+version picks them up.
 
 ## Building your own images
 
@@ -92,8 +124,10 @@ builds the packages and the ready-made images and publishes them as a GitHub rel
 `SHA256SUMS`.
 
 The logo is [`packaging/icons/microvm-studio.svg`](packaging/icons/microvm-studio.svg);
-`packaging/icons/render.py` regenerates the PNG and ICO files from it. The screenshots above come
-from `dotnet run --project tools/Screenshots -- docs/screenshots`.
+`packaging/icons/render.py` regenerates the PNG and ICO files from it. The screenshots come from
+`dotnet run --project tools/Screenshots -- docs/screenshots` (Images page) and
+`SHOT_DOCS=1 dotnet run --project tools/Screenshots -- docs/screenshots` (VM screens, light and
+dark); `SHOT_AUDIT=1` renders every page in both themes for a contrast check.
 
 ## How it fits together
 

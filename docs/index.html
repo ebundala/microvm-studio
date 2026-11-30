@@ -7,7 +7,7 @@
 <meta name="description" content="A Linux desktop app for running Firecracker microVMs on your own machine: get an image, create a VM, open a shell in it, and reach its web services on localhost.">
 <meta property="og:title" content="MicroVM Studio">
 <meta property="og:description" content="Real Linux VMs, up in seconds, from a desktop app. No cloud account, no YAML.">
-<meta property="og:image" content="https://ebundala.github.io/microvm-studio/screenshots/hero.png">
+<meta property="og:image" content="https://ebundala.github.io/microvm-studio/screenshots/vms-dark.png">
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,6 +106,11 @@
   }
   .routes .effort { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--spark); margin-top: 12px; }
 
+  /* Feature cards */
+  .features { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .features > * { min-width: 0; }
+  .features .card h3 { color: var(--ink); }
+
   /* Request path diagram */
   .flow { display: grid; gap: 0; grid-template-columns: 1fr; align-items: stretch; }
   @media (min-width: 860px) { .flow { grid-template-columns: 1fr 64px 1fr 64px 1fr; } }
@@ -158,6 +163,7 @@
     <div class="wrap">
       <a class="brand" href="./"><img src="icon.png" alt="">MicroVM Studio</a>
       <nav class="top" aria-label="Main">
+        <a href="#manage">Snapshots</a>
         <a href="#images">Images</a>
         <a href="#install">Install</a>
         <a href="https://github.com/ebundala/microvm-studio">GitHub</a>
@@ -179,8 +185,11 @@
       <img class="logo" src="logo.png" width="200" height="200" alt="">
     </div>
 
-    <img class="shot hero-shot" src="screenshots/hero.png" width="1180" height="920"
-         alt="The Images page: a 'Get started in one click' banner with a Download what I need button, a list of ready-made images (Linux kernel, Alpine Linux, Ubuntu 24.04), and recipe cards for Alpine, Hermes agent, Ubuntu and a user's own Python tools recipe.">
+    <picture>
+      <source srcset="screenshots/vms-dark.png" media="(prefers-color-scheme: dark)">
+      <img class="shot hero-shot" src="screenshots/vms-light.png" width="1280" height="470"
+           alt="The Virtual machines page: VMs dev and agent running and scratch stopped, each with Start, Stop, Restart and Delete. The dev VM is selected and its details are open beside the list: address, resources, root filesystem alpine, kernel, a 5 GiB disk, and Change image and Resize disk buttons.">
+    </picture>
   </div>
 </div>
 
@@ -199,6 +208,8 @@
             <tr><td>Its own network</td><td>Outbound internet through NAT, with allow and deny rules per VM on the <b>Egress</b> tab</td></tr>
             <tr><td>Secrets</td><td>API keys handed to the VM at boot and kept in memory at <code>/run/secrets</code>, never written to its disk</td></tr>
             <tr><td>Logs</td><td>Boot and service output streamed live into the app</td></tr>
+            <tr><td>Snapshots</td><td>A copy of its disk taken before a risky change, restored in one click</td></tr>
+            <tr><td>A normal shutdown</td><td><code>reboot</code> inside restarts the VM; <code>poweroff</code> stops it. Neither counts as a crash</td></tr>
           </tbody>
         </table>
       </div>
@@ -227,6 +238,58 @@
           <div class="addr">10.100.0.42:7682</div>
           <p>The file browser, or any port you run.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="manage">
+    <div class="wrap">
+      <h2>Look after a VM over time</h2>
+      <p class="section-intro">A VM keeps its name, address, secrets and files while you change what is under it. Each change happens in the VM's own detail pane; a running VM is stopped for it and started again.</p>
+      <div class="features">
+        <div class="card">
+          <h3>Snapshots</h3>
+          <p>Take a copy of the VM's disk and images before an upgrade or an experiment. Restore it to go back. Copies only take the space the disk really uses.</p>
+        </div>
+        <div class="card">
+          <h3>Change image</h3>
+          <p>Move a VM to a newer build of its image and keep everything it installed, or switch distro with a clean disk.</p>
+        </div>
+        <div class="card">
+          <h3>Grow the disk</h3>
+          <p>Give a VM more room without recreating it. The filesystem is checked and grown, and your files stay.</p>
+        </div>
+        <div class="card">
+          <h3>Tidy up</h3>
+          <p>Disks kept from deleted VMs are listed with the space they use, under Host cleanup, ready to delete or attach to a new VM.</p>
+        </div>
+        <div class="card">
+          <h3>No root left behind</h3>
+          <p>The privileged helper stops when you close the app. Prefer no password prompt next time? Keep it running from the Host page.</p>
+        </div>
+        <div class="card">
+          <h3>Painless upgrades</h3>
+          <p>Installing a new version closes the running app first. Your VMs keep running and the new version picks them up.</p>
+        </div>
+      </div>
+
+      <div class="gallery" style="margin-top: 40px">
+        <figure>
+          <picture>
+            <source srcset="screenshots/snapshots-dark.png" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="screenshots/snapshots-light.png" width="560" height="640"
+                 alt="The Snapshots tab of VM dev: a name box with a Take snapshot button, and two snapshots, Before upgrading Python and an older one, each with its date, images, disk size, space used, and Restore and Delete buttons.">
+          </picture>
+          <figcaption>Snapshots list when each was taken, with which images, and the space it uses.</figcaption>
+        </figure>
+        <figure>
+          <picture>
+            <source srcset="screenshots/change-image-dark.png" media="(prefers-color-scheme: dark)">
+            <img class="shot" src="screenshots/change-image-light.png" width="560" height="860"
+                 alt="The Change image form for VM dev, switching its root filesystem from alpine to ubuntu. A warning explains that files made for alpine may break on ubuntu, so Start from a clean disk is selected instead of Keep my files.">
+          </picture>
+          <figcaption>Changing image warns when the switch is to a different distro and picks a clean disk.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -300,6 +363,7 @@ sudo ./install-helper.sh
       </div>
 
       <p class="aside"><strong>Why a one-time helper install?</strong> The app runs as you. Network interfaces and jailed VMs need root, so a small helper does only those things and is started through polkit, which asks for your password. polkit only runs programs from a system folder, so the helper is installed once. The .deb does this for you.</p>
+      <p class="aside"><strong>Upgrading:</strong> install the new version the same way. A running MicroVM Studio is closed first; your VMs keep running and the new version adopts them.</p>
       <p class="aside"><strong>Requirements:</strong> a CPU with virtualization turned on (<code>/dev/kvm</code>) and cgroup v2, which current distros use by default. The app's <b>Host</b> page checks both.</p>
     </div>
   </section>

@@ -158,40 +158,14 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         disks.Error = "Example error: could not list disk files.";
         ShotView($"audit-disks-{suffix}.png", 1180, 600, new DisksView { DataContext = disks });
 
-        if (suffix == "light")
-        {
-            // A VM to open: alpine now, with an ubuntu image available.
-            Run(async () =>
-            {
-                using var scope = host.Services.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
-                if (await db.Vms.AnyAsync(v => v.Id == "vm-audit")) return;
-                var ubuntuPath = Path.Combine(scratch.FullName, "rootfs-ubuntu.ext4");
-                File.WriteAllText(ubuntuPath, "");
-                db.Images.Add(new VmImage { Id = "u2", Kind = ImageKind.Rootfs, Name = "ubuntu", Digest = "sha256:u2", PathOnHost = ubuntuPath, DistroDir = "ubuntu", BuiltAt = DateTime.UtcNow });
-                db.Disks.Add(new VmDisk { Id = "d-audit", PathOnHost = Path.Combine(scratch.FullName, "d.img"), SizeGib = 5, CreatedAt = DateTime.UtcNow });
-                db.Vms.Add(new Vm { Id = "vm-audit", Name = "dev", Status = VmStatus.Running, DesiredStatus = VmDesiredStatus.Running, DiskId = "d-audit", Vcpu = 1, MemoryMib = 1024, KernelImageId = "k", RootfsImageId = "a", PrimaryPort = 8080, PrivateIp = "10.100.0.4", CreatedAt = DateTime.UtcNow, LastStateChangeAt = DateTime.UtcNow });
-                await db.SaveChangesAsync();
-            });
-        }
+        SeedVm();
         var detail = new VmDetailViewModel(host.Services, "vm-audit");
         Run(detail.RefreshAsync);
         Run(() => detail.StartChangeImageCommand.ExecuteAsync(null));
         detail.NewRootfs = detail.RootfsChoices.First(i => i.Name == "ubuntu");
         ShotView($"audit-change-image-{suffix}.png", 560, 900, new VmDetailView { DataContext = detail });
 
-        if (suffix == "light")
-        {
-            Run(async () =>
-            {
-                using var scope = host.Services.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
-                if (await db.Snapshots.AnyAsync()) return;
-                db.Snapshots.Add(new VmSnapshot { Id = "s1", VmId = "vm-audit", Name = "Before upgrading Python", PathOnHost = "/x/s1.img", DiskSizeGib = 5, UsedBytes = 412_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddHours(-3) });
-                db.Snapshots.Add(new VmSnapshot { Id = "s2", VmId = "vm-audit", Name = "Snapshot 2026-11-28 09:12", PathOnHost = "/x/s2.img", DiskSizeGib = 5, UsedBytes = 138_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddDays(-2) });
-                await db.SaveChangesAsync();
-            });
-        }
+        SeedSnapshots();
         var snaps = new VmDetailViewModel(host.Services, "vm-audit");
         Run(snaps.RefreshAsync);
         snaps.Snapshots[0].Pending = SnapshotAction.Restore;
@@ -216,6 +190,77 @@ if (Environment.GetEnvironmentVariable("SHOT_AUDIT") == "1")
         hostPage.OrphanVeths.Add("veth-mvm-1a2b3c");
         SampleOrphans(hostPage.OrphanDisks);
         ShotView($"audit-host-{suffix}.png", 1180, 1100, new HostView { DataContext = hostPage });
+    }
+}
+
+// A VM "dev" (alpine, with an ubuntu image to switch to) and two snapshots of
+// it, for the VM screens. Idempotent.
+void SeedVm()
+{
+    Run(async () =>
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        if (await db.Vms.AnyAsync(v => v.Id == "vm-audit")) return;
+        var ubuntuPath = Path.Combine(scratch.FullName, "rootfs-ubuntu.ext4");
+        File.WriteAllText(ubuntuPath, "");
+        db.Images.Add(new VmImage { Id = "u2", Kind = ImageKind.Rootfs, Name = "ubuntu", Digest = "sha256:u2", PathOnHost = ubuntuPath, DistroDir = "ubuntu", BuiltAt = DateTime.UtcNow });
+        db.Disks.Add(new VmDisk { Id = "d-audit", PathOnHost = Path.Combine(scratch.FullName, "d.img"), SizeGib = 5, CreatedAt = DateTime.UtcNow });
+        db.Vms.Add(new Vm { Id = "vm-audit", Name = "dev", Status = VmStatus.Running, DesiredStatus = VmDesiredStatus.Running, DiskId = "d-audit", Vcpu = 1, MemoryMib = 1024, KernelImageId = "k", RootfsImageId = "a", PrimaryPort = 8080, PrivateIp = "10.100.0.4", CreatedAt = DateTime.UtcNow, LastStateChangeAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+    });
+}
+
+void SeedSnapshots()
+{
+    Run(async () =>
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StudioDbContext>();
+        if (await db.Snapshots.AnyAsync()) return;
+        db.Snapshots.Add(new VmSnapshot { Id = "s1", VmId = "vm-audit", Name = "Before upgrading Python", PathOnHost = "/x/s1.img", DiskSizeGib = 5, UsedBytes = 412_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddHours(-3) });
+        db.Snapshots.Add(new VmSnapshot { Id = "s2", VmId = "vm-audit", Name = "Snapshot 2026-11-28 09:12", PathOnHost = "/x/s2.img", DiskSizeGib = 5, UsedBytes = 138_000_000, KernelImageId = "k", RootfsImageId = "a", CreatedAt = DateTime.UtcNow.AddDays(-2) });
+        await db.SaveChangesAsync();
+    });
+}
+
+// Website screenshots: clean (no example banners), light and dark.
+if (Environment.GetEnvironmentVariable("SHOT_DOCS") == "1")
+{
+    SeedVm();
+    SeedSnapshots();
+    foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+    {
+        Application.Current!.RequestedThemeVariant = variant;
+
+        // VM list with dev selected: list on the left, its detail on the right.
+        var list = new VmListViewModel(host.Services);
+        Run(list.RefreshAsync);
+        foreach (var (name, status) in new[] { ("agent", VmStatus.Running), ("scratch", VmStatus.Stopped) })
+        {
+            list.Items.Add(new VmRowViewModel(new Vm { Id = name, Name = name, Status = status, Vcpu = 2, MemoryMib = 2048, PrivateIp = status == VmStatus.Running ? "10.100.0.5" : null, PrimaryPort = 8080, LastStateChangeAt = DateTime.UtcNow.AddHours(-5) }));
+        }
+        list.Selected = list.Items.First(i => i.Id == "vm-audit");
+        Run(() => list.Detail!.RefreshAsync());
+        ShotView($"vms-{suffix}.png", 1280, 470, new VmListView { DataContext = list });
+
+        var snaps = new VmDetailViewModel(host.Services, "vm-audit");
+        Run(snaps.RefreshAsync);
+        var snapsView = new VmDetailView { DataContext = snaps };
+        var w = new Window { Width = 560, Height = 640, Content = snapsView };
+        w.Show();
+        Pump();
+        snapsView.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 1;
+        Pump();
+        using (var frame = w.CaptureRenderedFrame()!) frame.Save(Path.Combine(outDir, $"snapshots-{suffix}.png"));
+        w.Close();
+        Console.WriteLine($"snapshots-{suffix}.png");
+
+        var change = new VmDetailViewModel(host.Services, "vm-audit");
+        Run(change.RefreshAsync);
+        Run(() => change.StartChangeImageCommand.ExecuteAsync(null));
+        change.NewRootfs = change.RootfsChoices.First(i => i.Name == "ubuntu");
+        ShotView($"change-image-{suffix}.png", 560, 860, new VmDetailView { DataContext = change });
     }
 }
 

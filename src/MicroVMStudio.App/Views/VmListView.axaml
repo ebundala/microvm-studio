@@ -31,10 +31,20 @@
 
             <ListBox ItemsSource="{Binding Items}"
                      SelectedItem="{Binding Selected}"
+                     Grid.IsSharedSizeScope="True"
                      Background="Transparent">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:VmRowViewModel">
-                        <Grid ColumnDefinitions="2*,Auto,1.4*,1.6*,Auto,Auto" Margin="0,6">
+                        <Grid Margin="0,6">
+                            <!-- Shared sizes keep status, address and buttons aligned across rows. -->
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="VmStatus" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="VmIp" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="VmButtons" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="VmDelete" />
+                            </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding Resources}" FontSize="12" Foreground="{DynamicResource Mvm.TextSecondary}" />
@@ -46,9 +56,12 @@
                                 <TextBlock Text="{Binding Status}" Foreground="White" FontSize="11" />
                             </Border>
 
-                            <TextBlock Grid.Column="2" Text="{Binding PrivateIp}"
+                            <!-- The address sizes to its text and the uptime takes what is
+                                 left: with the detail pane open the list is narrow, and a
+                                 shrinking star column let the address run into the uptime. -->
+                            <TextBlock Grid.Column="2" Text="{Binding PrivateIp}" Margin="0,0,12,0"
                                        VerticalAlignment="Center" FontFamily="monospace" />
-                            <TextBlock Grid.Column="3" Text="{Binding Uptime}"
+                            <TextBlock Grid.Column="3" Text="{Binding Uptime}" TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center" Foreground="{DynamicResource Mvm.TextSecondary}" />
 
                             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6"
